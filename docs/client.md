@@ -1,0 +1,529 @@
+# Client API
+
+Everything a plugin does in the browser goes through one object:
+
+```ts
+import { imperium } from '@imperium/sdk'
+```
+
+Your `client` file (the one `imperium.json` points at) runs when the panel loads. It registers things: sidebar items, pages, widgets and so on. The panel shows them where they belong and calls your code back when it needs to draw them.
+
+Every call that touches panel data is checked against the plugin's permissions by the API, and runs as the signed-in user. If a call is not allowed you get a rejected promise, never a quiet empty result.
+
+- [Sandboxed and trusted](#sandboxed-and-trusted)
+- [Areas and slots](#areas-and-slots)
+- [Placing things next to built-ins](#placing-things-next-to-built-ins)
+- [Sidebar](#sidebar)
+- [Pages](#pages)
+- [Widgets](#widgets)
+- [Actions](#actions)
+- [Palette](#palette)
+- [Settings](#settings)
+- [Navigation](#navigation)
+- [Servers](#servers)
+- [Console](#console)
+- [Files](#files)
+- [Players](#players)
+- [Users and nodes](#users-and-nodes)
+- [Events](#events)
+- [Storage](#storage)
+- [Your own routes](#your-own-routes)
+- [Toasts and dialogs](#toasts-and-dialogs)
+- [Theme tokens](#theme-tokens)
+- [imperium.vue](#imperiumvue)
+- [Frame sizing](#frame-sizing)
+- [Errors and failure states](#errors-and-failure-states)
+- [Limits](#limits)
+
+## Sandboxed and trusted
+
+A plugin runs in one of two ways. The API is the same in both.
+
+**Sandboxed** is the default. Your client file is loaded into hidden frames on an opaque origin, with a strict Content Security Policy:
+
+- one background frame runs your file once, so your `add` calls register things and your `run` handlers have somewhere to live
+- every page, widget and settings section you draw gets its own visible frame, which runs your file again and calls only the matching `render`
+
+So your file should register everything at the top level, the same way every time, and keep page state inside `render`. Two frames do not share variables. Use [storage](#storage) or your own routes when they need to agree on something.
+
+Inside the sandbox you cannot reach the network directly, read cookies, touch the panel's page, or see other plugins. `imperium.fetch` is how you talk to your backend. Your bundle must be a single ES module file, because there is nothing to load extra chunks from. `bun build --format esm` without `--splitting` does this.
+
+**Trusted** plugins are loaded into the panel itself as an ES module. An admin has to turn this on per plugin and confirm a warning that says the plugin can do anything they can. A trusted plugin gets the same `imperium` object plus [`imperium.vue`](#imperiumvue), which lets it register real Vue components instead of frames. Permissions still apply to every call that reaches the API.
+
+`imperium.plugin` tells you which you are in:
+
+```ts
+if (imperium.plugin.trusted) imperium.toast('Running inside the panel')
+```
+
+It also has `id`, `name` and `version`.
+
+## Areas and slots
+
+There are three **areas**. Each needs its permission in the manifest.
+
+| Area | Where it shows | Permission |
+|---|---|---|
+| `server` | Inside a server: sidebar, pages, server settings | `ui.server` |
+| `admin` | Admin: sidebar, pages, Admin, Settings | `ui.admin` |
+| `account` | Account: its menu and sections | `ui.account` |
+
+Widgets go into **slots**:
+
+| Slot | Where |
+|---|---|
+| `server.overview` | The server Overview page, alongside the built-in cards |
+| `server.header` | Under the server header, on every server page |
+| `server.console.side` | Next to the console |
+| `admin.overview` | The Admin overview |
+| `account.settings` | Account, under Profile |
+
+Actions go into `player.menu`, the menu on each row of the Players page.
+
+## Placing things next to built-ins
+
+The panel registers its own sidebar items, pages, overview cards, player actions and settings sections through the same registries plugins use. Pass `before` or `after` with the id or label of something that is already there. Matching ignores case.
+
+| Where | Built-in ids |
+|---|---|
+| Server sidebar | `Overview`, `Console`, `Files`, `Content`, `Players`, `Map`, `Performance`, `Tools`, `Backups`, `Automation`, `Usage`, `Settings`, `Activity` |
+| Server sidebar groups | `server`, `manage` |
+| Admin sidebar | `nodes`, `locations`, `databases`, `mounts`, `storage`, `servers`, `templates`, `store`, `import`, `users`, `roles`, `settings`, `domains`, `integrations`, `api`, `announcements`, `updates`, `plugins`, `themes`, `audit`, `license` |
+| Admin sidebar groups | `infra`, `servers`, `people`, `platform` |
+| `server.overview` cards | `stats`, `performance`, `activity` |
+| `player.menu` | `op`, `whitelist`, `uuid`, `kick`, `ban` |
+| Server settings sections | `General`, `Minecraft`, `FiveM`, `Steam`, `Game`, `Startup`, `Network`, `Databases`, `People`, `SFTP`, `GitHub`, `Split`, `Import`, `Danger zone` |
+| Account sections | `profile`, `security`, `api`, `ssh`, `connections`, `notifications`, `appearance`, `activity` |
+
+If the anchor is missing (a game that hides that page, say), your item goes at the end. With no `before` or `after`, it goes at the end too. Player actions without either go just before `ban`.
+
+Every `add` returns a function that removes what it added:
+
+```ts
+const off = imperium.palette.add({ id: 'hello', label: 'Say hello', run: () => imperium.toast('Hello') })
+off()
+```
+
+Ids are yours alone. The panel keeps each plugin's ids apart, so `notes` in your plugin never clashes with `notes` in another. Use lowercase letters, numbers and dashes.
+
+## Sidebar
+
+```ts
+imperium.sidebar.add({ id: 'notes', label: 'Notes', icon: 'note', area: 'server', after: 'Players', page: 'notes' })
+```
+
+| Field | |
+|---|---|
+| `id` | Your id for the item |
+| `label` | Up to 40 characters |
+| `icon` | An icon name, see below |
+| `area` | `server`, `admin` or `account` |
+| `group` | A sidebar group id. Without it the item joins the group of its anchor |
+| `before`, `after` | Where to put it |
+| `page` | One of your page ids. The item opens that page |
+| `href` | An `https://` link to open instead. Use either `page` or `href` |
+
+**Icons** use the panel's icon set, so they follow the icon style the user picked in Customize. Use names like `players`, `console`, `files`, `backups`, `settings`, `activity`, `shield`, `key`, `bell`, `star`, `edit`, `trash`, `network`, `docs`. A few friendly aliases work too: `note`, `notes`, `pencil`, `user`, `person`, `chart`, `gear`, `cog`, `bolt`, `globe`, `book`, `heart`. Anything else shows a plug icon.
+
+## Pages
+
+```ts
+imperium.pages.add({
+  id: 'notes',
+  area: 'server',
+  title: 'Player notes',
+  icon: 'note',
+  render: (root, ctx) => {
+    root.append(Object.assign(document.createElement('h1'), { textContent: `Notes for ${ctx.server?.name}` }))
+  },
+})
+```
+
+A page fills the content area. For `server` pages the server header stays on top. `render` gets:
+
+- `root`, an empty element to draw into
+- `ctx`, a `RenderContext`
+
+```ts
+type RenderContext = {
+  plugin: string
+  area: 'server' | 'admin' | 'account'
+  server: { id: string; name: string; game: string } | null
+  target: string
+  params: Record<string, string>
+}
+```
+
+`params` are the ones passed to [`imperium.nav.go`](#navigation). They are kept while the panel is open, not across a full reload, so treat them as a hint and fall back to something sensible.
+
+`render` may be async, and may return a cleanup function. In a sandbox the frame is thrown away when the user leaves, so cleanup matters most for trusted plugins.
+
+`admin` pages show under Admin and need a full admin. `account` pages show as a section in Account.
+
+## Widgets
+
+```ts
+imperium.widgets.add({
+  id: 'recent',
+  slot: 'server.overview',
+  title: 'Recent notes',
+  size: 'full',
+  after: 'performance',
+  render: async (root, ctx) => {
+    root.textContent = `Open on ${ctx.server?.name}`
+  },
+})
+```
+
+| Field | |
+|---|---|
+| `slot` | One of the [slots](#areas-and-slots) |
+| `title` | Shown as the card's heading. Leave it out to draw your own |
+| `size` | `full` or `half`. Two half cards sit side by side on wide screens |
+| `before`, `after` | Order among the slot's cards |
+| `render` | Same as pages |
+
+The panel draws the card around your widget, so do not add your own border or background at the top level.
+
+## Actions
+
+```ts
+imperium.actions.add({
+  id: 'note-player',
+  where: 'player.menu',
+  label: 'Add note',
+  icon: 'note',
+  after: 'uuid',
+  run: (ctx) => imperium.nav.go('notes', ctx.player ? { player: ctx.player.name } : undefined),
+})
+```
+
+`run` gets an `ActionContext`:
+
+```ts
+type ActionContext = {
+  plugin: string
+  server: { id: string; name: string; game: string } | null
+  player: { name: string; id: string | null; online: boolean } | null
+}
+```
+
+Set `danger: true` to show the item in red. `run` has 10 seconds. If it throws, the user sees a toast with your message.
+
+## Palette
+
+```ts
+imperium.palette.add({ id: 'open-notes', label: 'Open player notes', hint: 'Notes', icon: 'note', run: () => imperium.nav.go('notes') })
+```
+
+Shows in the command palette (Ctrl K or Cmd K) under your plugin's name.
+
+## Settings
+
+Admins set your manifest `settings` in Admin, Plugins. Read the values that are not secret with:
+
+```ts
+const values = await imperium.settings.values()
+```
+
+Secret settings never reach the browser. Use them from your [backend](server.md).
+
+You can also add a section to a settings page:
+
+```ts
+imperium.settings.section({
+  id: 'notes',
+  area: 'server',
+  title: 'Notes',
+  icon: 'note',
+  before: 'Danger zone',
+  render: (root) => {
+    root.textContent = 'Your settings here'
+  },
+})
+```
+
+| `area` | Where the section shows |
+|---|---|
+| `server` | The server's Settings page |
+| `admin` | Admin, Settings |
+| `account` | Account |
+
+For a choice that belongs to one person, save it with [storage](#storage), which is per user.
+
+## Navigation
+
+```ts
+await imperium.nav.go('notes', { player: 'Notch' })
+await imperium.nav.go('Console')
+const where = await imperium.nav.current()
+```
+
+`go` opens one of your own pages by id (in whichever area you registered it), or a built-in server page by name. Anything else rejects with `not_found`.
+
+`current()` returns `{ area, page, server }`, where `area` can also be `home`.
+
+## Servers
+
+Needs `servers.read`. Power needs `servers.power`.
+
+```ts
+const open = await imperium.server.current()
+const all = await imperium.server.list()
+const one = await imperium.server.get('srv1')
+await imperium.server.power('restart')
+await imperium.server.power('start', 'srv2')
+```
+
+`current()` is `null` outside a server.
+
+```ts
+type ServerInfo = {
+  id: string
+  name: string
+  game: string
+  software: string
+  version: string
+  power: 'running' | 'starting' | 'stopping' | 'offline'
+  status: string
+  players: number
+  slots: number
+  address: string
+  node: string
+}
+```
+
+Every method that takes a trailing `server` argument uses the open server when you leave it out.
+
+## Console
+
+```ts
+const off = imperium.console.onLine((line) => {
+  if (line.level === 'ERROR') imperium.toast({ text: 'Something broke', body: line.text, tone: 'bad' })
+})
+await imperium.console.send('say Restarting in 5 minutes')
+const last = await imperium.console.logs(100)
+```
+
+| Method | Permission |
+|---|---|
+| `onLine(fn)` | `console.read` |
+| `logs(lines?, server?)` | `console.read` |
+| `send(command, server?)` | `console.write` |
+
+`onLine` follows the server that is open. The panel already holds a live connection to it and passes lines on, so your plugin does not open a second one. Lines look like `{ t, text, level }` with `level` one of `INFO`, `WARN`, `ERROR`, `CMD`. To read another server, use `logs`.
+
+## Files
+
+```ts
+const entries = await imperium.files.list('plugins')
+const text = await imperium.files.read('server.properties')
+await imperium.files.write('motd.txt', 'Welcome back')
+```
+
+`list` and `read` need `files.read`. `write` needs `files.write`. Entries have `name`, `directory`, `size` and `modified`.
+
+## Players
+
+```ts
+const players = await imperium.players.list()
+const notch = await imperium.players.get('Notch')
+await imperium.players.kick('Notch', 'Back in a minute')
+await imperium.players.ban('Griefer', { reason: 'Griefing spawn', duration: 86400 })
+await imperium.players.action('Notch', 'message', { text: 'Hi from the panel' })
+```
+
+`list` and `get` need `players.read`. `kick`, `ban` and `action` need `players.manage`. `action` takes `kick`, `ban`, `unban`, `warn`, `op`, `deop`, `whitelist`, `unwhitelist`, `message`, `teleport`, or another action the game supports. `duration` is in seconds.
+
+## Users and nodes
+
+For admin plugins.
+
+```ts
+const page = await imperium.users.list({ q: 'mara', limit: 20 })
+const nodes = await imperium.nodes.list()
+```
+
+Need `users.read` and `nodes.read`. The user only sees what their own role allows.
+
+## Events
+
+```ts
+const off = imperium.events.on('server.started', (data) => {
+  imperium.toast('The server is up')
+})
+```
+
+| Event | When | Permission |
+|---|---|---|
+| `server.started` | The open server finishes starting | `servers.read` |
+| `server.stopped` | The open server stops | `servers.read` |
+| `player.joined` | Someone joins the open server | `players.read` |
+| `player.left` | Someone leaves the open server | `players.read` |
+| `nav.changed` | The user moves to another page | none |
+| `theme.changed` | Light or dark mode, or the theme, changes | none |
+
+These are what the browser sees while the panel is open. For anything that must not be missed, like a backup finishing at 3am, handle the event in your [backend](server.md), which hears every event whether anyone is looking or not.
+
+## Storage
+
+Needs `storage`. Each plugin gets its own key value store, and in the browser it is **per user**: one person's values never reach another.
+
+```ts
+await imperium.storage.set('confirmDelete', false)
+const ask = (await imperium.storage.get<boolean>('confirmDelete')) ?? true
+const all = await imperium.storage.list('draft:')
+await imperium.storage.delete('confirmDelete')
+```
+
+`get` returns `null` for a key that was never set. Values are anything JSON can hold. For data the whole team shares, write a route and keep it in your database.
+
+## Your own routes
+
+Needs `routes`. Your backend's routes live under `/api/plugins/<id>/`. Call them by path:
+
+```ts
+const notes = await imperium.fetch<Note[]>('/notes', { query: { server: 'srv1' } })
+await imperium.fetch('/notes', { method: 'POST', body: { server: 'srv1', player: 'Notch', body: 'Nice build' } })
+await imperium.fetch('/notes/12', { method: 'DELETE' })
+```
+
+The panel makes the request for you with the user's session, so your route knows who is asking. `body` is sent as JSON. `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+
+`fetch` throws when the status is not 2xx. The error message is taken from `{ "error": { "message": "..." } }` in the response if you send that shape, and the error has `status` and `body` on it. If you want to handle statuses yourself, use `request`, which never throws on a status:
+
+```ts
+const res = await imperium.request('/notes/12')
+if (res.status === 404) imperium.toast('That note is gone')
+```
+
+`res` is `{ status, ok, type, body }`. JSON responses arrive parsed, text arrives as a string.
+
+Paths cannot leave your plugin's prefix. `..`, full URLs, `rpc` and `asset/` are refused.
+
+## Toasts and dialogs
+
+```ts
+imperium.toast('Saved')
+imperium.toast({ text: 'Could not save', body: 'The server did not answer.', tone: 'bad' })
+
+const sure = await imperium.dialog.confirm({
+  title: 'Delete the note on Notch?',
+  body: 'Nobody can get it back.',
+  confirm: 'Delete',
+  danger: true,
+})
+```
+
+`tone` is `good`, `bad` or `info`. Toasts and dialogs are drawn by the panel, so they look native and sit above everything, even from inside a small widget frame. A dialog always names your plugin so the user knows who is asking.
+
+## Theme tokens
+
+```ts
+const t = imperium.theme.tokens()
+const off = imperium.theme.onChange((t) => chart.recolor(t.colors.accent))
+```
+
+```ts
+type Tokens = {
+  mode: 'light' | 'dark'
+  colors: Record<'accent' | 'accent-deep' | 'accent-tint' | 'bg' | 'surface' | 'inset' | 'well' | 'line' | 'edge' | 'ink' | 'ink-2' | 'ink-3' | 'good' | 'warn' | 'bad', string>
+  radius: { control: number; card: number; inner: number; small: number }
+  font: { sans: string; mono: string }
+}
+```
+
+In a sandbox the same values are on the frame's root as CSS variables, and they update live:
+
+| Variable | |
+|---|---|
+| `--imp-accent`, `--imp-accent-deep`, `--imp-accent-tint` | Accent |
+| `--imp-bg`, `--imp-surface`, `--imp-inset`, `--imp-well` | Backgrounds, from page to deepest well |
+| `--imp-line`, `--imp-edge` | Borders |
+| `--imp-ink`, `--imp-ink-2`, `--imp-ink-3` | Text, from strongest to faintest |
+| `--imp-good`, `--imp-warn`, `--imp-bad` | Status colors |
+| `--imp-r-ctl`, `--imp-r-card`, `--imp-r-inner`, `--imp-r-sm` | Radii |
+| `--imp-font`, `--imp-mono` | Fonts |
+
+The root also has `data-mode="light"` or `data-mode="dark"`. See [ui.md](ui.md) for ready made styles that use all of these.
+
+## imperium.vue
+
+Only for trusted plugins. In a sandbox `imperium.vue` is `undefined`.
+
+```ts
+import { imperium } from '@imperium/sdk'
+
+const vue = imperium.vue
+if (vue) {
+  const { defineComponent, h, ref } = vue.lib as typeof import('vue')
+  const Counter = defineComponent({
+    props: { ctx: Object },
+    setup(props) {
+      const n = ref(0)
+      return () => h('button', { class: 'btn', onClick: () => n.value++ }, `Clicked ${n.value} times`)
+    },
+  })
+  vue.widget({ id: 'counter', slot: 'server.overview', title: 'Counter', size: 'half', component: Counter })
+}
+```
+
+| Method | Like |
+|---|---|
+| `vue.widget({ id, slot, title?, size?, before?, after?, component })` | `widgets.add` |
+| `vue.page({ id, area, title, icon?, component })` | `pages.add` |
+| `vue.settings({ id, area, title, icon?, before?, after?, component })` | `settings.section` |
+
+Your component gets the `RenderContext` as its `ctx` prop. Use `vue.lib`, the panel's own copy of Vue, instead of bundling another one. Two copies of Vue do not share reactivity.
+
+A trusted plugin's module may also export a default function. The panel calls it with the `imperium` object once the module has loaded.
+
+## Frame sizing
+
+In a sandbox the panel watches your frame's content and sets the frame's height to match, up to 20,000 pixels. You do not need to do anything. Keep the top level element in normal flow (not `position: fixed` or `absolute`) so its height can be measured. Width always follows the space the panel gives you, down to 390 pixels on phones.
+
+## Errors and failure states
+
+Calls reject with an error that has a `code` and a plain message. In a sandbox it is a `CallError`. In a trusted plugin it is the panel's own error with the same `code`, so check the code rather than the class:
+
+```ts
+import { imperium, type CallError } from '@imperium/sdk'
+
+try {
+  await imperium.console.send('stop')
+} catch (e) {
+  if ((e as CallError).code === 'permission') imperium.toast('This plugin cannot use the console')
+}
+```
+
+| Code | Means |
+|---|---|
+| `permission` | The plugin lacks the permission. The message names it |
+| `plugin_permission` | Same, from the API |
+| `invalid` | A field is missing or wrong. The message says which |
+| `not_found` | The page, server or player does not exist |
+| `timeout` | No answer in 15 seconds |
+| `busy` | Too many calls waiting at once |
+| `rate_limited` | Over 600 calls a minute |
+| `stopped` | The plugin was turned off while the call was waiting |
+
+The panel keeps a plugin's problems inside the plugin:
+
+- If your file throws while loading, or does not finish starting in 8 seconds, the plugin is marked failed. Admins see **Failed** and the reason in Admin, Plugins. Nothing else in the panel changes.
+- If a page or widget throws in `render`, that spot shows "*Name* failed to load", your message, and a **Try again** button. Pages show it full width, widgets show a compact line.
+- A link to a page of a plugin that is turned off or removed shows "This page is not here" instead of a blank screen.
+
+Messages you throw are shown to users, so write them for people.
+
+## Limits
+
+| | |
+|---|---|
+| Calls per minute | 600 |
+| Calls waiting at once | 256 |
+| Size of one message | 1 MB |
+| Time for a call | 15 seconds |
+| Time for a dialog | 10 minutes |
+| Time for an action's `run` | 10 seconds |
+| Time to start | 8 seconds |
+| Frame height | 20,000 px |
