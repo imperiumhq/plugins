@@ -1,15 +1,16 @@
 #!/usr/bin/env bun
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { MANIFEST_FILE, validateManifest, type Manifest } from '../sdk/manifest'
-import { LIMITS, readZip, writeZip, ZipError } from './zip'
+import { parseSig, signPackage, verifySig, type SigFile } from '../sdk/signature'
+import { LIMITS, readZip, writeZip, ZipError, type ZipEntry } from './zip'
 
 const SKIP = new Set(['node_modules', '.git', '.DS_Store', 'Thumbs.db'])
 
 export class CliError extends Error {}
 
-export function collect(dir: string): Map<string, Uint8Array> {
+export function collect(dir: string, stats?: Map<string, { mtime: Date; mode: number }>): Map<string, Uint8Array> {
   const root = resolve(dir)
   const out = new Map<string, Uint8Array>()
   let total = 0
@@ -26,6 +27,7 @@ export function collect(dir: string): Map<string, Uint8Array> {
         total += st.size
         if (total > LIMITS.totalBytes) throw new CliError(`The package is over ${LIMITS.totalBytes / 1024 / 1024} MB unpacked.`)
         out.set(rel, new Uint8Array(readFileSync(full)))
+        stats?.set(rel, { mtime: st.mtime, mode: st.mode & 0o777 })
         if (out.size > LIMITS.files) throw new CliError(`The package has more than ${LIMITS.files} files.`)
       } else throw new CliError(`${rel} is not a plain file.`)
     }
@@ -61,34 +63,65 @@ export function check(files: Map<string, Uint8Array>): Manifest {
 
 export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest()
 
-export function signDigest(digest: Uint8Array, pem: string) {
-  const key = createPrivateKey(pem)
+const pemBody = (pem: string) => createPrivateKey(pem)
+
+export async function privateKeyFrom(pem: string) {
+  const key = pemBody(pem)
   if (key.asymmetricKeyType !== 'ed25519') throw new CliError('The signing key must be an ed25519 private key.')
-  return sign(null, digest, key)
+  const der = key.export({ type: 'pkcs8', format: 'der' })
+  return crypto.subtle.importKey('pkcs8', new Uint8Array(der), { name: 'Ed25519' }, false, ['sign'])
 }
 
 export function publicKeyOf(pem: string) {
   return createPublicKey(createPrivateKey(pem)).export({ type: 'spki', format: 'der' }).toString('base64')
 }
 
-export function verifyDigest(digest: Uint8Array, signature: Uint8Array, spkiBase64: string) {
-  const key = createPublicKey({ key: Buffer.from(spkiBase64, 'base64'), format: 'der', type: 'spki' })
-  return verify(null, digest, key, signature)
+export function manifestOf(bytes: Uint8Array) {
+  try {
+    return check(readZip(bytes))
+  } catch (e) {
+    if (e instanceof ZipError) throw new CliError(e.message)
+    throw e
+  }
 }
 
-export function pack(dir: string, opts: { out?: string; key?: string } = {}) {
-  const files = collect(dir)
+export async function signFile(file: string, pem: string, keyId: string) {
+  const bytes = new Uint8Array(readFileSync(file))
+  const m = manifestOf(bytes)
+  const sig = await signPackage(await privateKeyFrom(pem), keyId, m.id, m.version, sha256(bytes).toString('hex'))
+  writeFileSync(`${file}.sig`, `${JSON.stringify(sig, null, 2)}\n`)
+  return sig
+}
+
+export async function verifyFile(file: string, keys: Record<string, string>) {
+  const bytes = new Uint8Array(readFileSync(file))
+  const m = manifestOf(bytes)
+  let text: string
+  try {
+    text = readFileSync(`${file}.sig`, 'utf8')
+  } catch {
+    throw new CliError(`There is no ${basename(file)}.sig next to the package.`)
+  }
+  const sig = parseSig(text)
+  if (!sig) throw new CliError(`${basename(file)}.sig is not an Imperium signature file.`)
+  const r = await verifySig(sig, { id: m.id, version: m.version, sha256: sha256(bytes).toString('hex') }, keys)
+  return { sig, ...r }
+}
+
+export async function pack(dir: string, opts: { out?: string; key?: string; keyId?: string; reproducible?: boolean } = {}) {
+  const stats = new Map<string, { mtime: Date; mode: number }>()
+  const files = collect(dir, stats)
   const manifest = check(files)
-  const zip = writeZip([...files].map(([name, data]) => ({ name, data })))
+  const entries: ZipEntry[] = [...files].map(([name, data]) => (opts.reproducible ? { name, data } : { name, data, mtime: stats.get(name)!.mtime, mode: stats.get(name)!.mode }))
+  const zip = writeZip(entries)
   if (zip.length > LIMITS.packageBytes) throw new CliError(`The package is over the ${LIMITS.packageBytes / 1024 / 1024} MB limit.`)
   const out = opts.out ?? join(resolve(dir), '..', `${manifest.id}-${manifest.version}.imp`)
   writeFileSync(out, zip)
   const digest = sha256(zip)
-  let signature: string | null = null
+  let signature: SigFile | null = null
   if (opts.key) {
-    const pem = readFileSync(opts.key, 'utf8')
-    signature = signDigest(digest, pem).toString('base64')
-    writeFileSync(`${out}.sig`, `${signature}\n`)
+    if (!opts.keyId) throw new CliError('Signing needs --key-id, the name of the key, like imp-2026-1.')
+    signature = await signFile(out, readFileSync(opts.key, 'utf8'), opts.keyId)
   }
   return { out, manifest, sha256: digest.toString('hex'), signature, bytes: zip.length, files: files.size }
 }
@@ -102,10 +135,14 @@ export function keygen(name: string) {
 
 const USAGE = `imperium-plugin <command>
 
-  validate <folder|file.imp>             check the manifest and every file
-  pack <folder> [-o out.imp] [--key k]   zip the folder into an .imp, print its SHA-256, sign it with an ed25519 key
-  keygen [name]                          make an ed25519 signing key (name.pem) and print its public key
-  verify <file.imp> <public key>         check file.imp.sig against a base64 public key`
+  validate <folder|file.imp>                      check the manifest and every file
+  pack <folder> [-o out.imp] [--reproducible]     zip the folder into an .imp and print its SHA-256
+       [--key key.pem --key-id id]                also sign it
+  sign <file.imp> --key key.pem --key-id id       write file.imp.sig
+  verify <file.imp> <public key> [--key-id id]    check file.imp.sig against a base64 public key
+  keygen [name]                                   make an ed25519 signing key (name.pem) and print its public key
+
+  --reproducible sorts entries and fixes timestamps and file modes, so the same source always gives the same SHA-256.`
 
 function flag(args: string[], ...names: string[]) {
   for (const n of names) {
@@ -120,7 +157,14 @@ function flag(args: string[], ...names: string[]) {
   return undefined
 }
 
-export function run(argv: string[], print: (s: string) => void = console.log): number {
+function toggle(args: string[], name: string) {
+  const i = args.indexOf(name)
+  if (i < 0) return false
+  args.splice(i, 1)
+  return true
+}
+
+export async function run(argv: string[], print: (s: string) => void = console.log): Promise<number> {
   const args = [...argv]
   const cmd = args.shift()
   try {
@@ -134,27 +178,47 @@ export function run(argv: string[], print: (s: string) => void = console.log): n
     if (cmd === 'pack') {
       const out = flag(args, '-o', '--out')
       const key = flag(args, '-k', '--key')
-      const r = pack(args[0] ?? '.', { out, key })
-      print(`packed ${r.manifest.id} ${r.manifest.version}: ${r.files} files, ${r.bytes} bytes`)
+      const keyId = flag(args, '--key-id')
+      const reproducible = toggle(args, '--reproducible')
+      const r = await pack(args[0] ?? '.', { out, key, keyId, reproducible })
+      print(`packed ${r.manifest.id} ${r.manifest.version}: ${r.files} files, ${r.bytes} bytes${reproducible ? ', reproducible' : ''}`)
       print(`file    ${r.out}`)
       print(`sha256  ${r.sha256}`)
-      print(r.signature ? `signed  ${r.out}.sig` : 'unsigned (panels will show it as unverified)')
+      print(r.signature ? `signed  ${r.out}.sig (${r.signature.keyId})` : 'unsigned (panels will show it as unverified)')
       return 0
+    }
+    if (cmd === 'sign') {
+      const key = flag(args, '-k', '--key')
+      const keyId = flag(args, '--key-id')
+      const file = args[0]
+      if (!file || !key || !keyId) throw new CliError('sign needs the .imp file, --key and --key-id.')
+      const sig = await signFile(file, readFileSync(key, 'utf8'), keyId)
+      print(`signed ${sig.id} ${sig.version} with ${sig.keyId}`)
+      print(`sha256  ${sig.sha256}`)
+      print(`wrote   ${file}.sig`)
+      return 0
+    }
+    if (cmd === 'verify') {
+      const keyId = flag(args, '--key-id')
+      const [file, key] = args
+      if (!file || !key) throw new CliError('verify needs the .imp file and a base64 public key.')
+      const text = (() => {
+        try {
+          return readFileSync(`${file}.sig`, 'utf8')
+        } catch {
+          return ''
+        }
+      })()
+      const id = keyId ?? parseSig(text)?.keyId ?? ''
+      const r = await verifyFile(file, { [id]: key })
+      print(r.ok ? `signature ok: ${r.sig.id} ${r.sig.version}, key ${r.sig.keyId}${r.sig.signedAt ? `, signed ${r.sig.signedAt}` : ''}` : `signature NOT valid for ${basename(file)}: ${r.reason}`)
+      return r.ok ? 0 : 1
     }
     if (cmd === 'keygen') {
       const r = keygen(args[0] ?? 'imperium-signing')
       print(`private key ${r.file} (keep it secret)`)
       print(`public key  ${r.publicKey}`)
       return 0
-    }
-    if (cmd === 'verify') {
-      const [file, key] = args
-      if (!file || !key) throw new CliError('verify needs the .imp file and a base64 public key.')
-      const digest = sha256(new Uint8Array(readFileSync(file)))
-      const sig = Buffer.from(readFileSync(`${file}.sig`, 'utf8').trim(), 'base64')
-      const ok = verifyDigest(digest, sig, key)
-      print(ok ? `signature ok for ${basename(file)}` : `signature does NOT match ${basename(file)}`)
-      return ok ? 0 : 1
     }
     print(USAGE)
     return cmd === undefined || cmd === 'help' || cmd === '--help' ? 0 : 1
@@ -167,4 +231,4 @@ export function run(argv: string[], print: (s: string) => void = console.log): n
   }
 }
 
-if (import.meta.main) process.exit(run(process.argv.slice(2)))
+if (import.meta.main) process.exit(await run(process.argv.slice(2)))
