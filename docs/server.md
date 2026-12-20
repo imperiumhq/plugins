@@ -44,7 +44,7 @@ export default definePlugin({
 
     r.post('/notes', async (c) => {
       const body = await c.req.json<{ server: string; player: string; text: string }>()
-      if (!body.text?.trim()) return c.json({ error: 'Write something first.' }, 422)
+      if (!body.text?.trim()) return c.json({ error: { code: 'invalid', message: 'Write something first.' } }, 422)
       await c.panel.servers.get(body.server)
       await c.db.query('insert into notes (server, player, body, author) values ($1, $2, $3, $4)', [body.server, body.player, body.text.trim(), c.user!.username])
       return c.json({ ok: true }, 201)
@@ -155,7 +155,7 @@ Rules the panel applies:
 
 - Only signed-in users reach your routes. `c.user` is always set.
 - Requests carry `accept`, `accept-language`, `content-type`, `user-agent`, `if-none-match`, `if-modified-since` and your own `x-` headers. Cookies and `authorization` never reach you.
-- Bodies are limited to 1 MB in and 5 MB out, and you have 30 seconds to answer.
+- Request bodies are limited to 1 MB and you have 30 seconds to answer. Keep replies that your client code reads through `imperium.fetch` under 1 MB: bigger ones are refused in the browser with `too_big`.
 - `set-cookie` and CORS headers from your response are dropped. Every response gets `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` and `X-Content-Type-Options: nosniff`, so HTML you return can never run script on the panel's origin. Return JSON and render it in your client code.
 - Each user can make 1200 requests a minute to each plugin.
 
@@ -197,7 +197,7 @@ const all = await ctx.settings.all()
 const webhook = await ctx.settings.get<string>('webhook')
 ```
 
-Unset settings come back as their `default`, or `null`. Secret settings are sealed in the database with the panel's key. Your server code gets them in clear text through `ctx.settings`. They are never sent to the browser: the client SDK and the admin screens only see `{ set: true }` or `{ set: false }`.
+Unset settings come back as their `default`, or `null`. Secret settings are sealed in the database with the panel's key. Your server code gets them in clear text through `ctx.settings`. They are never sent to the browser: the client SDK does not get secret keys at all, and the admin screens only see `{ set: true }` or `{ set: false }`.
 
 Settings are read fresh on every call, so a change applies right away without a restart.
 
@@ -217,7 +217,7 @@ Needs `events`, plus the read permission for that event.
 
 | Event | Also needs | When | Payload |
 |---|---|---|---|
-| `server.started` | `servers.read` | Someone starts a server from the panel and the node accepts it | `{ server, uuid, name, at }` |
+| `server.started` | `servers.read` | Someone starts a server from the panel and the node accepts it. A restart sends neither this nor `server.stopped` | `{ server, uuid, name, at }` |
 | `server.stopped` | `servers.read` | Someone stops or kills a server from the panel | `{ server, uuid, name, signal, at }` where `signal` is `stop` or `kill` |
 | `backup.finished` | `servers.read` | A node reports a backup finished or failed | `{ server, uuid, name, backup, backupName, ok, bytes, error, at }` |
 | `user.created` | `users.read` | A user registers, signs up with Discord, GitHub or Google, or an admin creates one | `{ user, username, at }` |
@@ -276,7 +276,7 @@ const data = await res.json()
 
 `ctx.fetch(url, { method, headers, body })` returns a normal `Response`. The panel makes the request for you:
 
-- Only `http` and `https`, only listed domains, never private or local addresses.
+- Only `http` and `https`, only listed domains, never private or local addresses. A trusted plugin may reach any public domain, but still needs `network`.
 - Methods `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`. Body up to 1 MB as a string or `Uint8Array`, response up to 5 MB, 15 seconds.
 - Redirects are not followed; you get the 3xx response and can decide.
 - `cookie` and `host` headers you set are dropped, as is `set-cookie` on the way back.
