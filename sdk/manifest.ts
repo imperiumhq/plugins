@@ -30,11 +30,30 @@ export const EVENTS = ['server.started', 'server.stopped', 'backup.finished', 'u
 export type PanelEvent = (typeof EVENTS)[number]
 
 export const TWEAKS: Record<string, readonly string[]> = {
-  sidebar: ['docked', 'floating', 'compact'],
-  radius: ['sharp', 'soft', 'round'],
-  icons: ['lucide', 'phosphor', 'tabler'],
-  timeline: ['line', 'dots', 'cards'],
-  density: ['comfortable', 'compact'],
+  icons: ['lucide', 'tabler', 'phosphor', 'phosphor-duotone', 'phosphor-fill', 'solar-linear', 'solar-duotone', 'heroicons', 'iconoir', 'mingcute', 'hugeicons', 'fontawesome', 'fontawesome-regular', 'reicon'],
+  layout: ['side', 'top'],
+  sidebar: ['classic', 'rail', 'floating', 'minimal', 'dual', 'glass', 'inset', 'dark'],
+  sideWidth: ['narrow', 'normal', 'wide'],
+  sidePos: ['left', 'right'],
+  active: ['fill', 'bar', 'text', 'tint', 'solid'],
+  transition: ['none', 'fade', 'slide', 'blur', 'scale'],
+  speed: ['fast', 'normal', 'relaxed'],
+  switcher: ['glide', 'slide', 'instant'],
+  density: ['compact', 'cozy', 'roomy'],
+  radius: ['sharp', 'subtle', 'default', 'round', 'soft'],
+  border: ['hairline', 'none', 'strong', 'dashed'],
+  shadow: ['flat', 'soft', 'lifted'],
+  edges: ['on', 'off'],
+  glass: ['off', 'frost', 'clear'],
+  background: ['plain', 'dots', 'grid', 'mesh', 'aurora', 'grain'],
+  accent: ['blue', 'cobalt', 'teal', 'emerald', 'orange', 'rose', 'graphite'],
+  font: ['geist', 'inter', 'manrope', 'jakarta', 'dyslexic'],
+  mono: ['geist', 'jetbrains', 'plex'],
+  console: ['paper', 'white', 'dark', 'midnight'],
+  timeline: ['dither', 'halftone', 'gradient', 'line', 'bars', 'stepped', 'heat', 'scatter'],
+  cpu: ['matrix', 'spark', 'bars', 'ring', 'pulse'],
+  memory: ['ticks', 'bar', 'blocks', 'ring'],
+  network: ['mirror', 'lines', 'area'],
 }
 
 export type SettingDef =
