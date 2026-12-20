@@ -1,0 +1,10 @@
+{
+  "name": "create-imperium-plugin",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Start a new Imperium plugin or theme in one command.",
+  "bin": { "create-imperium-plugin": "./index.mjs" },
+  "files": ["index.mjs", "templates.mjs"],
+  "engines": { "node": ">=18" }
+}
