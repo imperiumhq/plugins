@@ -179,6 +179,7 @@ export class ImpToggle extends HTMLElement {
 export type SelectOption = { value: string; label: string }
 
 export class ImpSelect extends HTMLElement {
+  static observedAttributes = ['value']
   #btn = document.createElement('button')
   #list = document.createElement('ul')
   #options: SelectOption[] = []
@@ -207,6 +208,11 @@ export class ImpSelect extends HTMLElement {
       }
       this.#value = this.getAttribute('value') ?? this.#options[0]?.value ?? ''
     }
+    this.render()
+  }
+  attributeChangedCallback(_: string, __: string | null, v: string | null) {
+    if (v === null || v === this.#value) return
+    this.#value = v
     this.render()
   }
   set options(v: SelectOption[]) {
