@@ -131,7 +131,7 @@ Values must be colors the browser understands: `#rgb`, `#rrggbb`, `#rrggbbaa`, `
 How the two sets combine:
 
 - Tokens you leave out keep the panel's own value for that mode.
-- If you give accents only in `light`, dark mode uses the same accents. Every other token has no fallback between modes, so a light `bg` never leaks into dark mode.
+- If you give no `dark` set at all, dark mode uses the accents from `light`. A `dark` set without accent keys keeps the panel's own accent. Every other token has no fallback between modes, so a light `bg` never leaks into dark mode.
 - Plugins see your tokens too. Sandboxed plugin pages get them as `--imp-*` variables, so plugins match your theme without knowing about it.
 
 Check contrast in both modes. `ink-2` on `surface` and on `inset` should reach 4.5:1. White text on `accent` should too, because primary buttons put it there.
@@ -148,7 +148,7 @@ Check contrast in both modes. `ink-2` on `surface` and on `inset` should reach 4
 
 | Field | |
 |---|---|
-| `family` | Letters, digits, spaces, `-` and `_`, up to 48 characters |
+| `family` | Letters, digits, spaces, `-` and `_`, up to 64 characters |
 | `file` | A `.woff2`, `.woff`, `.ttf` or `.otf` in the package. Prefer `.woff2` |
 | `weight` | `400`, `bold`, or a range like `100 900` for variable fonts. Defaults to `100 900` |
 | `style` | `normal` or `italic`. Defaults to `normal` |

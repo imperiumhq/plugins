@@ -77,7 +77,7 @@ Themes never run code. They may not have `permissions`, `network`, `client`, `se
 | Field | Rules |
 |---|---|
 | `tweaks` | Defaults for Customize options. Each key and value must be one the panel knows (below). |
-| `tokens` | `light` and `dark`, each a map of token name to CSS value. Names are lowercase letters, digits and hyphens. Values are plain CSS values like `#2563ff`, `rgb(37 99 255)` or `12px`, up to 200 characters, with no `url()`, `@`, `;` or braces. Up to 100 per mode. |
+| `tokens` | `light` and `dark`, each a map of token name to CSS value. Names start with a lowercase letter, then lowercase letters, digits and hyphens, up to 40 characters. Values are plain CSS values like `#2563ff`, `rgb(37 99 255)` or `12px`, up to 200 characters, made only of letters, digits, spaces and `# . , % ( ) + - /`. So no quotes, colons, `@`, `;` or braces, and no `url()`. Up to 100 per mode. |
 | `fonts` | Up to 16 `{ family, file, weight?, style? }`. `file` is a `.woff2`, `.woff`, `.ttf` or `.otf` in the package. `weight` is like `400`, `bold` or `100 900`. `style` is `normal` or `italic`. |
 | `css` | Path to a `.css` file in the package. See "Theme CSS" below. |
 | `logo` | Path to an image in the package. |
@@ -139,11 +139,11 @@ Admins see this list on install, and again on any update that adds one. The pane
 | `ui.account` | The same in the account area |
 | `servers.read` | List and read the servers the user can see (`servers.list`, `servers.get`). Needed for server and backup events |
 | `servers.power` | Start, stop, restart and kill (`servers.power`), if the user may |
-| `console.read` | Read recent console lines and get a live console connection (`console.logs`, `console.socket`) |
+| `console.read` | Read recent console lines (`console.logs`), and on the server side a live console connection (`c.panel.call('console.socket')`, server only) |
 | `console.write` | Send console commands (`console.send`) |
 | `files.read` | List and read server files (`files.list`, `files.read`) |
 | `files.write` | Write server files (`files.write`) |
-| `players.read` | Player list, player details, ops and whitelist (`players.list`, `players.get`, `players.lists`) |
+| `players.read` | Player list and player details (`players.list`, `players.get`), and on the server side ops and whitelist (`c.panel.call('players.lists')`, server only) |
 | `players.manage` | Player actions such as message, kick, ban and whitelist (`players.action`) |
 | `users.read` | List panel users (`users.list`). Only works for admins. Needed for `user.created` |
 | `nodes.read` | List nodes (`nodes.list`). Only works for admins |
