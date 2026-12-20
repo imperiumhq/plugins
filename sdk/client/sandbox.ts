@@ -46,6 +46,13 @@ export function sandbox(boot: Boot): Imperium {
   const early: [Method, Record<string, unknown>][] = []
 
   const post = (m: FrameMessage) => (port ? port.postMessage(m) : queue.push(m))
+  let finished = false
+  const finish = (ok: true | string) => {
+    if (finished) return
+    finished = true
+    post(ok === true ? { imp: PROTOCOL, t: 'ready' } : { imp: PROTOCOL, t: 'fail', message: ok })
+  }
+  window.addEventListener('error', (e) => finish(String(e.message || 'The plugin code threw an error.')))
 
   function call<M extends Method>(method: M, params: Params<M>, timeout: number = limits.callTimeout): Promise<Result<M>> {
     if (pending.size >= limits.pending) return Promise.reject(new CallError('busy', 'Too many calls are waiting on the panel.'))
@@ -93,9 +100,9 @@ export function sandbox(boot: Boot): Imperium {
     const root = document.getElementById('root') ?? document.body
     try {
       await r(root, init.context as RenderContext)
-      post({ imp: PROTOCOL, t: 'ready' })
+      finish(true)
     } catch (e) {
-      post({ imp: PROTOCOL, t: 'fail', message: e instanceof Error ? e.message : String(e) })
+      finish(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -166,7 +173,7 @@ export function sandbox(boot: Boot): Imperium {
     const held = early.splice(0)
     if (init.mode === 'background') {
       held.forEach(([method, def]) => void call(method, def as never).catch(report))
-      queueMicrotask(() => post({ imp: PROTOCOL, t: 'ready' }))
+      queueMicrotask(() => finish(true))
     } else void paint()
   })
 
