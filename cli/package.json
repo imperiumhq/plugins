@@ -1,0 +1,8 @@
+{
+  "name": "@imperium/plugin-cli",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "imperium-plugin": "./imperium-plugin.ts" },
+  "files": ["imperium-plugin.ts", "zip.ts", "../sdk/manifest.ts"]
+}
