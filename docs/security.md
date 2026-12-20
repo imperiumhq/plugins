@@ -1,0 +1,82 @@
+# Security model
+
+Imperium plugins are built so that installing one is a decision an admin can understand: they see what it asks for, and the panel holds it to that. This page explains what a plugin can and cannot do, so you can design around it and so admins can trust you.
+
+## Sandboxed and trusted
+
+Every plugin starts **sandboxed**. An admin can mark one plugin **trusted** after a warning. Themes are never either: they contain no code.
+
+| | Sandboxed (default) | Trusted |
+|---|---|---|
+| Client code | Runs in a sandboxed iframe on an opaque origin with a strict CSP. Talks to the panel only through `imperium.*` over postMessage. Cannot read cookies, the panel's DOM, or other plugins. | Loads into the panel itself and can register real Vue components in slots. |
+| Server code | Own process in an OS sandbox. No network except `ctx.fetch` to the domains in `network`. | Own process in the same sandbox, but with the host's network, so it can make direct connections. |
+| Permissions | Enforced on every call | Enforced on every call |
+
+Trust is about how the code runs, not what it may do. A trusted plugin still only gets the permissions the admin approved, and still acts as the signed-in user.
+
+## What the server process can and cannot do
+
+Your server module runs in its own Bun process, never inside the panel. On Linux the panel starts it with bubblewrap:
+
+- **Files**: it sees the system's `/usr`, its own package (read-only) and a private, empty `/tmp`. It cannot see the panel's files, its config, `.env` files, other plugins, or user data.
+- **Environment**: the environment is cleared. It gets only `IMPERIUM_PLUGIN_ID`, `IMPERIUM_PLUGIN_VERSION`, `IMPERIUM_PLUGIN_TRUSTED` and a few basics (`HOME`, `PATH`, `TMPDIR`, `TZ`, `NODE_ENV`). No database URL, no app key, no mail or API keys.
+- **Network**: sandboxed plugins have no network at all. `fetch`, `WebSocket` and Bun's socket APIs are switched off, and the process is in its own network namespace. `ctx.fetch` asks the panel to make the request, and the panel only allows the domains in your manifest and never private or local addresses.
+- **Processes**: it runs in its own PID namespace and session and dies with the panel.
+- **Talking to the panel**: only over a message channel on stdin and stdout. Every message is checked against the plugin's granted permissions before anything happens.
+
+If bubblewrap is missing, the panel refuses to run sandboxed server code and tells the admin why. Trusted plugins can still run as a plain process. Developers can set `PLUGIN_SANDBOX=off` on their own machine.
+
+## Database isolation
+
+A plugin with `storage` gets:
+
+- A schema `plugin_<id>` that it owns.
+- Its own Postgres role: no superuser, no creating roles or databases, no inheriting other roles, no bypassing row security, at most 4 connections, a 10 second statement timeout. Its search path is its own schema.
+- A fresh random password each time the plugin starts. The password stays with the panel; the plugin process never sees it. Queries go from your code to the panel, and the panel runs them on a connection logged in as your role.
+
+That role has no rights on the panel's tables or on other plugins' schemas, and cannot create objects anywhere else. Migrations run as the same role, so a migration cannot reach outside the schema either. Uninstalling drops the schema and the role.
+
+## Calls run as the user
+
+Client calls (`imperium.*`) and server calls made while handling a route run as the signed-in user, through the same routes the panel uses. So:
+
+- A plugin with `console.write` cannot send a command to a server the user cannot use.
+- A plugin with `users.read` gets "forbidden" when a non-admin is using it.
+- API key scopes still apply when the user is signed in with an API key.
+
+Jobs, events and `start` have no user. They run as the plugin, with only its granted permissions, using the access of the admin who turned it on. Only plugins granted `jobs` or `events` can make calls outside a route.
+
+## Routes and assets
+
+- Plugin routes only answer signed-in users. Cookies and `authorization` headers never reach the plugin, and `set-cookie` from the plugin is dropped.
+- Every plugin route response is served with `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` and `X-Content-Type-Options: nosniff`, so a plugin cannot serve script that runs on the panel's origin.
+- Package files are served from `/api/plugins/<id>/asset/...` with a SHA-384 integrity hash, immutable caching on versioned URLs, `nosniff`, and a strict CSP. Only enabled plugins' files are served, and the server module never is.
+
+## Secrets
+
+Secret settings are sealed with the panel's key, like the panel's own secrets. Only the plugin's server code can read them, through `ctx.settings`. The browser, the client SDK, the admin screens and the audit log only ever see whether a secret is set.
+
+## What admins see
+
+**On install**, before anything runs:
+
+- name, id, version, author, description
+- every permission it asks for, and the network domains
+- whether the package is verified (signed by a key the panel trusts) or unverified
+- the package's SHA-256
+
+The plugin stays off until an admin turns it on, which grants exactly the permissions shown.
+
+**On update**: if the new version asks for permissions the old one did not have, the plugin is turned off and the admin sees the new permissions before turning it back on. Updates that add nothing keep running.
+
+**While it runs**: whether it is sandboxed or a plain process, its state, and its latest log lines.
+
+**If it keeps crashing**: after 5 crashes in 10 minutes it is turned off and every admin gets a notification.
+
+## The audit log
+
+Every admin action is in the audit log with who did it and when: install, update, enable, disable, trust, permission grants, setting changes (secrets shown only as set or not set), default theme changes and uninstall. Automatic shutdowns after crashes are logged too.
+
+## Reporting a problem
+
+If you find a way around any of this, report it privately. See the [security policy](https://github.com/imperiumhq/.github/blob/main/SECURITY.md).
