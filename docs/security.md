@@ -9,7 +9,7 @@ Every plugin starts **sandboxed**. An admin can mark one plugin **trusted** afte
 | | Sandboxed (default) | Trusted |
 |---|---|---|
 | Client code | Runs in a sandboxed iframe on an opaque origin with a strict CSP. Talks to the panel only through `imperium.*` over postMessage. Cannot read cookies, the panel's DOM, or other plugins. | Loads into the panel itself and can register real Vue components in slots. |
-| Server code | Own process in an OS sandbox. No network except `ctx.fetch` to the domains in `network`. | Own process in the same sandbox, but with the host's network, so it can make direct connections. |
+| Server code | Own process in an OS sandbox. No network except `ctx.fetch` to the domains in `network`. | Own process in the same sandbox, but with the host's network, so it can make direct connections. `ctx.fetch` still needs the `network` permission and still refuses private addresses, but is not limited to the domains in `network`. |
 | Permissions | Enforced on every call | Enforced on every call |
 
 Trust is about how the code runs, not what it may do. A trusted plugin still only gets the permissions the admin approved, and still acts as the signed-in user.
@@ -30,7 +30,7 @@ If bubblewrap is missing, the panel refuses to run sandboxed server code and tel
 
 A plugin with `storage` gets:
 
-- A schema `plugin_<id>` that it owns.
+- A schema `plugin_<id>` that it owns, with dots in the id turned into `_` and hyphens into `__`, so `acme.player-notes` gets `plugin_acme_player__notes`.
 - Its own Postgres role: no superuser, no creating roles or databases, no inheriting other roles, no bypassing row security, at most 4 connections, a 10 second statement timeout. Its search path is its own schema.
 - A fresh random password each time the plugin starts. The password stays with the panel; the plugin process never sees it. Queries go from your code to the panel, and the panel runs them on a connection logged in as your role.
 
@@ -50,11 +50,11 @@ Jobs, events and `start` have no user. They run as the plugin, with only its gra
 
 - Plugin routes only answer signed-in users. Cookies and `authorization` headers never reach the plugin, and `set-cookie` from the plugin is dropped.
 - Every plugin route response is served with `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` and `X-Content-Type-Options: nosniff`, so a plugin cannot serve script that runs on the panel's origin.
-- Package files are served from `/api/plugins/<id>/asset/...` with a SHA-384 integrity hash, immutable caching on versioned URLs, `nosniff`, and a strict CSP. Only enabled plugins' files are served, and the server module never is.
+- Package files are served from `/api/plugins/<id>/asset/...` with a SHA-384 integrity hash, immutable caching on versioned URLs, `nosniff`, and a strict CSP. Only enabled plugins' files are served, except that full admins can also load the files of a plugin that is off (with `no-store`), so they can review it. The server module is never served.
 
 ## Secrets
 
-Secret settings are sealed with the panel's key, like the panel's own secrets. Only the plugin's server code can read them, through `ctx.settings`. The browser, the client SDK, the admin screens and the audit log only ever see whether a secret is set.
+Secret settings are sealed with the panel's key, like the panel's own secrets. Only the plugin's server code can read them, through `ctx.settings`. The browser and the client SDK never see secret settings at all, and the admin screens and the audit log only see whether one is set.
 
 ## What admins see
 
@@ -80,6 +80,21 @@ The plugin stays off until an admin turns it on, which grants exactly the permis
 ## The audit log
 
 Every admin action is in the audit log with who did it and when: install, update, enable, disable, trust, permission grants, setting changes (secrets shown only as set or not set), default theme changes and uninstall. Refused installs, the "Only allow verified plugins" setting, revocation checks, and automatic shutdowns after crashes, failed integrity checks or revocations are logged too.
+
+## Settings for hosts
+
+These environment variables are read by the API.
+
+| Variable | |
+|---|---|
+| `PLUGIN_SANDBOX` | `auto` (the default) uses bubblewrap when it works and otherwise only runs trusted plugins' server code. `bwrap` requires bubblewrap for every plugin. `off` runs server code as a plain process, for development only. |
+| `PLUGINS_VERIFIED_ONLY` | `1` or `true` forces "Only allow verified plugins" on. Admins cannot turn it off. |
+| `PLUGIN_REVOCATION_URL` | Where the signed revocation list is fetched from. Defaults to the Imperium registry. `off` turns the daily check off. |
+| `PLUGIN_REGISTRY_URL` | Where registry installs download packages from. Defaults to `https://github.com/imperiumhq/registry/releases/download`. |
+| `PLUGIN_RESTART_MS` | First wait before restarting a crashed server process, in milliseconds. Defaults to `1000` and doubles on each crash, up to a minute. |
+| `PLUGIN_MAX_CRASHES` | Crashes in 10 minutes before a plugin is turned off. Defaults to `5`. |
+| `DATA_DIR` | Where installed packages are kept. Defaults to `data` in the folder the API runs from. |
+| `IMPERIUM_VERSION` | The panel version that `engine` ranges are checked against. |
 
 ## Reporting a problem
 
