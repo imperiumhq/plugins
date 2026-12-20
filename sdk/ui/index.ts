@@ -135,6 +135,25 @@ export function applyTokens(doc: Document, t: Tokens) {
   root.dataset.mode = t.mode
 }
 
+export function scopedCss(scope: string) {
+  const frames: string[] = []
+  const body = css
+    .replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, (m) => (frames.push(m), ''))
+    .replace(/:root/g, ':scope')
+    .replace(/(^|\n)body \{/g, '$1:scope {')
+  return `${frames.join('\n')}\n@scope (${scope}) {\n${body}\n}`
+}
+
+export function installTrustedUi(doc: Document) {
+  if (!doc.getElementById('imp-ui-kit')) {
+    const s = doc.createElement('style')
+    s.id = 'imp-ui-kit'
+    s.textContent = scopedCss('.imp-kit')
+    doc.head.append(s)
+  }
+  defineElements()
+}
+
 export function installUi(doc: Document) {
   if (doc.getElementById('imp-ui')) return
   const s = doc.createElement('style')

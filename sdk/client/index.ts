@@ -1,3 +1,4 @@
+import { installTrustedUi } from '../ui/index'
 import { sandbox, type Boot } from './sandbox'
 import type { Imperium, TrustedBoot } from './types'
 
@@ -15,7 +16,10 @@ function resolve(): Imperium {
   const host = g.__imperiumTrusted
   if (host?.loading) {
     const api = host.boot(host.loading)
-    if (api) return api
+    if (api) {
+      if (typeof document !== 'undefined') installTrustedUi(document)
+      return api
+    }
   }
   if (g.__imp && typeof window !== 'undefined' && window.parent !== window) return sandbox(g.__imp)
   return detached()
