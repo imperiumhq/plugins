@@ -1,0 +1,9 @@
+{
+  "name": "player-notes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/client.ts --target browser --format esm --minify --outfile dist/client.js && bun build src/server.ts --target bun --format esm --outfile dist/server.js",
+    "pack": "bun run build && imperium-plugin pack ."
+  }
+}
