@@ -1,0 +1,16 @@
+{
+  "name": "@imperium/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Build plugins and themes for the Imperium game panel.",
+  "exports": {
+    ".": "./client/index.ts",
+    "./client": "./client/index.ts",
+    "./ui": "./ui/index.ts",
+    "./server": "./server/index.ts",
+    "./manifest": "./manifest.ts",
+    "./signature": "./signature.ts"
+  },
+  "files": ["client", "ui", "server", "manifest.ts", "signature.ts"]
+}
