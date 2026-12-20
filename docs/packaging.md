@@ -46,14 +46,17 @@ error: imperium.json has problems:
 ```sh
 imperium-plugin pack .
 imperium-plugin pack . -o dist/notes.imp
+imperium-plugin pack . --reproducible
 ```
 
-`pack` validates the folder, then zips it. It skips `node_modules`, `.git`, `.DS_Store`, `Thumbs.db`, other `.imp` and `.imp.sig` files and `.pem` keys, and refuses symlinks. Files are sorted and stamped with a fixed date, so packing the same folder twice gives the same bytes and the same hash.
+`pack` validates the folder, then zips it. It skips `node_modules`, `.git`, `.DS_Store`, `Thumbs.db`, other `.imp` and `.imp.sig` files and `.pem` keys, and refuses symlinks. Entries are always sorted by path.
+
+With `--reproducible`, every entry also gets the same timestamp (1980-01-01) and the same mode (`0644`), so the same source always gives the same bytes and the same SHA-256, on any machine. The registry packs this way, so use it whenever you want your hash to match the one the registry builds. Without it, files keep their real modified time and mode.
 
 Without `-o`, the file is written next to the folder as `<id>-<version>.imp`. It prints the SHA-256 of the package:
 
 ```
-packed acme.player-notes 1.2.0: 4 files, 18342 bytes
+packed acme.player-notes 1.2.0: 4 files, 18342 bytes, reproducible
 file    /home/dev/acme.player-notes-1.2.0.imp
 sha256  5f1c0e...
 unsigned (panels will show it as unverified)
@@ -61,32 +64,41 @@ unsigned (panels will show it as unverified)
 
 Build your client and server bundles before packing. The CLI zips what is in the folder; it does not compile anything.
 
-## Sign
+## Signatures
 
-Make a signing key once and keep the `.pem` file private:
+A signature is a small JSON file that sits next to the package as `<file>.imp.sig`, never inside it:
+
+```json
+{
+  "keyId": "imp-2026-1",
+  "id": "acme.player-notes",
+  "version": "1.2.0",
+  "sha256": "5f1c0e...",
+  "sig": "base64...",
+  "signedAt": "2026-12-20T18:00:00.000Z"
+}
+```
+
+`sig` is an Ed25519 signature over this UTF-8 text, with `\n` newlines and nothing after the hash:
+
+```
+imperium-plugin-v1
+acme.player-notes
+1.2.0
+5f1c0e...
+```
+
+Panels only trust the Imperium registry's keys, which are built into the panel. So the only signatures that make a plugin "Verified by Imperium" are the ones the registry makes after review. See [signing.md](signing.md) for how review works.
+
+You can still sign with your own key, for example to check your release pipeline or for a panel fork that pins your key:
 
 ```sh
 imperium-plugin keygen acme
-```
-
-```
-private key acme.pem (keep it secret)
-public key  MCowBQYDK2VwAyEA...
-```
-
-Then sign while packing:
-
-```sh
-imperium-plugin pack . --key acme.pem
-```
-
-This writes `acme.player-notes-1.2.0.imp.sig` next to the package. The signature is ed25519 over the raw 32-byte SHA-256 of the `.imp`, stored as base64 text.
-
-Check a signature yourself:
-
-```sh
+imperium-plugin sign acme.player-notes-1.2.0.imp --key acme.pem --key-id acme-1
 imperium-plugin verify acme.player-notes-1.2.0.imp MCowBQYDK2VwAyEA...
 ```
+
+`pack . --key acme.pem --key-id acme-1` packs and signs in one step. A stock panel shows a package signed with an unknown key as invalid and refuses it, so do not ship your own `.imp.sig` to users. Ship the package alone, or the registry's signature.
 
 ## Installing, and the "unverified" note
 
@@ -96,21 +108,26 @@ Admins install from Admin, Plugins, or with the API:
 curl -X POST https://panel.example.net/api/admin/plugins \
   -H "Authorization: Bearer $TOKEN" \
   -F file=@acme.player-notes-1.2.0.imp \
-  -F signature="$(cat acme.player-notes-1.2.0.imp.sig)"
+  -F signature=@acme.player-notes-1.2.0.imp.sig
 
 curl -X POST https://panel.example.net/api/admin/plugins \
   -H "Authorization: Bearer $TOKEN" \
   -H "content-type: application/json" \
-  -d '{"url":"https://example.net/acme.player-notes-1.2.0.imp","signature":"..."}'
+  -d '{"url":"https://example.net/acme.player-notes-1.2.0.imp"}'
+
+curl -X POST https://panel.example.net/api/admin/plugins \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"registry":"acme.player-notes","version":"1.2.0"}'
 ```
 
-Links must be https and on a public address.
+Links must be https and on a public address. When you install from a link, the panel also fetches `<link>.sig` and uses it if it is there. `registry` installs fetch the package and its signature from the registry's release together.
 
 What the panel does with the signature:
 
-- **Verified**: the signature matches one of the public keys the panel trusts (`PLUGIN_SIGNING_KEYS`; Mercatus will add its own key for packages it has reviewed). The admin sees who signed it.
-- **Unverified**: there is no signature, or the panel has no keys to check it against. It installs, with an "unverified" note so the admin knows nobody vouched for it.
-- **Refused**: there is a signature but it does not match the package or any trusted key. The package was changed after signing, or signed by someone else. Nothing is installed.
+- **Verified**: the signature checks out against one of the registry keys built into the panel. The admin sees "Verified by Imperium", which key signed it and when.
+- **Unverified**: there is no signature. It installs with "Unverified, not reviewed by Imperium", unless the admin turned on "Only allow verified plugins".
+- **Invalid**: there is a signature but it does not match this package, this id and version, or a key the panel knows. The package was changed after signing, or signed by someone else. Nothing is installed.
 
 Installing does not turn anything on. The admin reviews the permissions and network domains, then enables the plugin.
 

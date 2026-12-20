@@ -62,7 +62,7 @@ Secret settings are sealed with the panel's key, like the panel's own secrets. O
 
 - name, id, version, author, description
 - every permission it asks for, and the network domains
-- whether the package is verified (signed by a key the panel trusts) or unverified
+- whether it is "Verified by Imperium" (reviewed and signed by the registry) or "Unverified, not reviewed by Imperium", with who signed it and when
 - the package's SHA-256
 
 The plugin stays off until an admin turns it on, which grants exactly the permissions shown.
@@ -73,9 +73,13 @@ The plugin stays off until an admin turns it on, which grants exactly the permis
 
 **If it keeps crashing**: after 5 crashes in 10 minutes it is turned off and every admin gets a notification.
 
+**Every time it starts**, the panel checks the files on disk against the hashes from install and checks the signature again. If anything changed, the plugin is turned off and admins are told why.
+
+**If Imperium revokes it**, the panel turns it off within a day and admins get a notice with the reason. See [signing.md](signing.md).
+
 ## The audit log
 
-Every admin action is in the audit log with who did it and when: install, update, enable, disable, trust, permission grants, setting changes (secrets shown only as set or not set), default theme changes and uninstall. Automatic shutdowns after crashes are logged too.
+Every admin action is in the audit log with who did it and when: install, update, enable, disable, trust, permission grants, setting changes (secrets shown only as set or not set), default theme changes and uninstall. Refused installs, the "Only allow verified plugins" setting, revocation checks, and automatic shutdowns after crashes, failed integrity checks or revocations are logged too.
 
 ## Reporting a problem
 
