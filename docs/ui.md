@@ -25,7 +25,7 @@ h(tag, props?, ...children)
 
 - `class` sets the class name.
 - `on...` with a function adds an event listener (`onclick`, `oninput`, `onsubmit`, `onchange`).
-- A prop the element already has, given a value that is not a string, is set as a property (`checked: true`, `disabled: false`, `options: [...]`).
+- A prop the element already has, given a value that is not a string, is set as a property (`checked: true`, `disabled: true`, `options: [...]`).
 - Anything else is set as an attribute. `true` sets an empty attribute. `false`, `null` and `undefined` are skipped.
 - Children can be elements, strings, arrays of them, or `null`, `false` and `undefined`, which are skipped.
 

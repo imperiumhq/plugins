@@ -89,7 +89,7 @@ The panel registers its own sidebar items, pages, overview cards, player actions
 | Server sidebar | `Overview`, `Console`, `Files`, `Content`, `Players`, `Map`, `Performance`, `Tools`, `Backups`, `Automation`, `Usage`, `Settings`, `Activity` |
 | Server sidebar groups | `server`, `manage` |
 | Admin sidebar | `nodes`, `locations`, `databases`, `mounts`, `storage`, `servers`, `templates`, `store`, `import`, `users`, `roles`, `settings`, `domains`, `integrations`, `api`, `announcements`, `updates`, `plugins`, `themes`, `audit`, `license` |
-| Admin sidebar groups | `infra`, `servers`, `people`, `platform` |
+| Admin sidebar groups | `overview`, `infra`, `servers`, `people`, `platform` |
 | `server.overview` cards | `stats`, `performance`, `activity` |
 | `player.menu` | `op`, `whitelist`, `uuid`, `kick`, `ban` |
 | Server settings sections | `General`, `Minecraft`, `FiveM`, `Steam`, `Game`, `Startup`, `Network`, `Databases`, `People`, `SFTP`, `GitHub`, `Split`, `Import`, `Danger zone` |
@@ -158,7 +158,7 @@ type RenderContext = {
 
 `render` may be async, and may return a cleanup function. In a sandbox the frame is thrown away when the user leaves, so cleanup matters most for trusted plugins.
 
-`admin` pages show under Admin and need a full admin. `account` pages show as a section in Account.
+`admin` pages show under Admin and need a full admin. `account` pages show as a section in Account once a sidebar item with `area: 'account'` and `page` points at them.
 
 ## Widgets
 
@@ -208,7 +208,7 @@ type ActionContext = {
 }
 ```
 
-Set `danger: true` to show the item in red. `run` has 10 seconds. If it throws, the user sees a toast with your message.
+Set `danger: true` to show the item in red. In a sandbox `run` has 10 seconds. If it throws, the user sees a toast with your message.
 
 ## Palette
 
@@ -216,7 +216,7 @@ Set `danger: true` to show the item in red. `run` has 10 seconds. If it throws, 
 imperium.palette.add({ id: 'open-notes', label: 'Open player notes', hint: 'Notes', icon: 'note', run: () => imperium.nav.go('notes') })
 ```
 
-Shows in the command palette (Ctrl K or Cmd K) under your plugin's name.
+Shows in the command palette (Ctrl K or Cmd K) under your plugin's name. Needs at least one `ui.*` permission.
 
 ## Settings
 
@@ -292,6 +292,8 @@ type ServerInfo = {
   node: string
 }
 ```
+
+`power` is the live state from the node, or `offline` when the node cannot be reached. `players` is always `0` here: call `players.list` for who is online.
 
 Every method that takes a trailing `server` argument uses the open server when you leave it out.
 
@@ -399,7 +401,7 @@ if (res.status === 404) imperium.toast('That note is gone')
 
 `res` is `{ status, ok, type, body }`. JSON responses arrive parsed, text arrives as a string.
 
-Paths cannot leave your plugin's prefix. `..`, full URLs, `rpc` and `asset/` are refused.
+Paths cannot leave your plugin's prefix. `..`, full URLs, `rpc` and `asset/` are refused with `bad_path`, and methods other than `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with `bad_method`. A reply over 1 MB is refused with `too_big`.
 
 ## Toasts and dialogs
 
@@ -503,8 +505,8 @@ try {
 | `invalid` | A field is missing or wrong. The message says which |
 | `not_found` | The page, server or player does not exist |
 | `timeout` | No answer in 15 seconds |
-| `busy` | Too many calls waiting at once |
-| `rate_limited` | Over 600 calls a minute |
+| `busy` | Too many calls waiting at once, or a confirm dialog from this plugin is already open |
+| `rate_limited` | Over 600 API calls a minute for one user |
 | `stopped` | The plugin was turned off while the call was waiting |
 
 The panel keeps a plugin's problems inside the plugin:
@@ -519,11 +521,11 @@ Messages you throw are shown to users, so write them for people.
 
 | | |
 |---|---|
-| Calls per minute | 600 |
+| Calls per minute | 600 per user, counting calls that reach the API (toasts and navigation do not count) |
 | Calls waiting at once | 256 |
 | Size of one message | 1 MB |
 | Time for a call | 15 seconds |
 | Time for a dialog | 10 minutes |
-| Time for an action's `run` | 10 seconds |
+| Time for an action's `run` | 10 seconds in a sandbox |
 | Time to start | 8 seconds |
 | Frame height | 20,000 px |

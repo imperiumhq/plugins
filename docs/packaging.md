@@ -133,7 +133,7 @@ Installing does not turn anything on. The admin reviews the permissions and netw
 
 ## Updates
 
-Install a newer `.imp` with the same `id` and a higher `version`. The panel keeps settings, stored data and approvals.
+Install a newer `.imp` with the same `id` and the same or a higher `version`. A lower version is refused, and so is the exact package that is already installed. The panel keeps settings, stored data and approvals.
 
 - If the new version asks for no new permissions, it replaces the old one and keeps running.
 - If it asks for new permissions, it is turned off until an admin approves them.
