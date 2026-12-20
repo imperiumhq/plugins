@@ -8,7 +8,7 @@ You do not have to install anything. In a sandbox the stylesheet and the three c
 import { h } from '@imperium/sdk/ui'
 ```
 
-Trusted plugins render inside the panel and can use its own classes and Vue components instead. See [client.md](client.md#imperiumvue).
+Trusted plugins get the same kit. Their `render` functions draw into a container with the `imp-kit` class, the theme variables and `data-mode`, and the kit's styles only apply inside it, so a plugin looks the same whether it is trusted or not and never restyles the rest of the panel. A trusted plugin may also use the panel's own classes and Vue components. See [client.md](client.md#imperiumvue).
 
 ## h
 
