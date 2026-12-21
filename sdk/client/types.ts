@@ -85,7 +85,7 @@ export type Imperium = {
     delete(paths: string | string[], opts?: { trash?: boolean }, server?: string): Promise<void>
     compress(paths: string | string[], opts?: { dir?: string; format?: ArchiveFormat; name?: string }, server?: string): Promise<string | null>
     decompress(path: string, opts?: { dir?: string }, server?: string): Promise<number | null>
-    pull(opts: { url: string; dir?: string; name?: string; sha256?: string; sha512?: string }, server?: string): Promise<{ path: string | null; bytes: number | null; verified: boolean }>
+    pull(opts: { url: string; dir?: string; name?: string; sha256?: string; sha512?: string }, server?: string): Promise<{ path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number }>
   }
   players: {
     list(server?: string): Promise<PlayerInfo[]>

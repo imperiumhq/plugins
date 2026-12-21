@@ -222,7 +222,7 @@ export type RpcMethods = {
   'files.delete': { params: { server: string; paths: string[]; trash?: boolean }; result: { ok: true } }
   'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
   'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
-  'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean } }
+  'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number } }
   'servers.startup.get': { params: { server: string }; result: StartupInfo }
   'servers.variables.get': { params: { server: string }; result: Variable[] }
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
