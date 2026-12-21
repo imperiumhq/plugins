@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { build, type Transport } from '../client/api'
-import { limits, promptProblem, readFrameMessage, readPrompt, type PromptInput } from '../client/protocol'
+import { isPending, limits, promptProblem, readFrameMessage, readLink, readPrompt, type PromptInput } from '../client/protocol'
 import { rconProfile, validateManifest as check, type PluginManifest } from '../manifest'
 import { CHILD_METHODS, PANEL_METHODS } from '../server/protocol'
 
@@ -112,5 +112,36 @@ describe('manifest images and rcon', () => {
     expect(validateManifest({ ...base, images: ['i.imgur.com', '*.steamstatic.com'] }).images).toEqual(['i.imgur.com', '*.steamstatic.com'])
     expect(() => validateManifest({ ...base, images: ['https://x.com/a.png'] })).toThrow()
     expect(() => validateManifest({ ...base, images: [] })).toThrow()
+  })
+})
+
+describe('round three', () => {
+  test('long file work waits longer than other calls', async () => {
+    const seen: unknown[][] = []
+    const api = build(transport(seen))
+    await api.files.pull({ url: 'https://example.com/a.zip' }).catch(() => {})
+    await api.files.list('/').catch(() => {})
+    expect(seen[0]).toEqual(['call', 'files.pull', { server: 'abcd1234', url: 'https://example.com/a.zip' }, limits.workTimeout])
+    expect(seen[1]![3]).toBeUndefined()
+  })
+
+  test('readBytes hands over real bytes', async () => {
+    const t = transport([])
+    t.call = (async () => ({ data: 'AP8=', offset: 0, length: 2, size: 2, end: true })) as unknown as Transport['call']
+    expect((await build(t).files.readBytes('/a.bin')).data).toEqual(new Uint8Array([0, 255]))
+  })
+
+  test('links are plain web addresses', () => {
+    expect(readLink('https://github.com/acme/x?y=1')?.hostname).toBe('github.com')
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'https://user:pw@example.com', '//example.com', 'https://exa mple.com', `https://example.com/${'a'.repeat(2000)}`, 5, null]) expect(readLink(bad)).toBeNull()
+  })
+
+  test('running work is told apart from a result', () => {
+    expect(isPending({ $task: { id: 'x', extra: {} } })).toBe(true)
+    expect(isPending({ path: '/a' })).toBe(false)
+  })
+
+  test('the new methods have permissions that exist', () => {
+    for (const m of ['servers.backups.create', 'servers.startup.setImage', 'servers.setSoftware', 'files.readBytes', 'databases.list', 'servers.content.export', 'files.task.start'] as const) expect(Object.hasOwn(PANEL_METHODS, m)).toBe(true)
   })
 })
