@@ -178,7 +178,7 @@ export function sandbox(boot: Boot): Imperium {
   })
 
   installUi(document)
-  sizeWatch((height) => post({ imp: PROTOCOL, t: 'size', height }))
+  const measure = sizeWatch((height) => post({ imp: PROTOCOL, t: 'size', height }))
   window.parent.postMessage({ imp: PROTOCOL, t: 'hello', nonce: boot.nonce }, boot.origin)
 
   return build({
@@ -193,7 +193,10 @@ export function sandbox(boot: Boot): Imperium {
       return () => tokenFns.delete(f)
     },
     server: () => init?.context?.server?.id ?? null,
-    visible: (visible) => post({ imp: PROTOCOL, t: 'visible', visible }),
+    visible: (visible) => {
+      post({ imp: PROTOCOL, t: 'visible', visible })
+      if (visible) measure()
+    },
   })
 }
 
@@ -214,6 +217,7 @@ function sizeWatch(send: (h: number) => void) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true })
   else start()
+  return () => [50, 300].forEach((ms) => setTimeout(measure, ms))
 }
 
 export type { ActionContext }
