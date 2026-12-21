@@ -83,7 +83,11 @@ export type PluginInfo = Common & {
   permissions: Permission[]
   client: Asset | null
   settings: Record<string, unknown>
+  games: string[] | null
+  match: Record<string, string> | null
 }
+
+export type ServerPlugins = { server: string; game: string; plugins: string[] }
 
 export type ThemeFont = Asset & { family: string; weight: string | null; style: 'normal' | 'italic' | null }
 
@@ -161,6 +165,7 @@ export const routes = {
   asset: (id: string, path: string) => `/api/plugins/${encodeURIComponent(id)}/asset/${path.split('/').map(encodeURIComponent).join('/')}`,
   rpc: (id: string) => `/api/plugins/${encodeURIComponent(id)}/rpc`,
   route: (id: string, path: string) => `/api/plugins/${encodeURIComponent(id)}/${path.replace(/^\/+/, '')}`,
+  serverPlugins: (server: string) => `/api/servers/${encodeURIComponent(server)}/plugins`,
 } as const
 
 export type ServerRef = { id: string; name: string; game: string }
@@ -186,6 +191,11 @@ export type ConsoleLine = { t: number; text: string; level: 'INFO' | 'WARN' | 'E
 export type FileEntry = { name: string; directory: boolean; size: number; modified: string } & Record<string, unknown>
 export type PlayerInfo = { id: string; gameId: string | null; name: string; online: boolean; ping: number | null } & Record<string, unknown>
 export type PlayerAction = 'kick' | 'ban' | 'unban' | 'warn' | 'op' | 'deop' | 'whitelist' | 'unwhitelist' | 'message' | 'teleport' | (string & {})
+export type FileStat = { name: string; path: string; directory: boolean; size: number; modified: string | null; mode: string | null; mime: string | null } & Record<string, unknown>
+export type ArchiveFormat = 'zip' | 'tar' | 'tar.gz' | 'tar.zst' | 'tar.xz' | 'tar.bz2'
+export type Variable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable?: boolean }
+export type StartupInfo = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: Variable[] }
+export type VariableValues = Record<string, string | number | boolean | null>
 export type FetchInit = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; query?: Record<string, string> }
 export type FetchResult = { status: number; ok: boolean; type: string; body: unknown }
 export type ToastInput = { text: string; body?: string; tone?: 'good' | 'bad' | 'info' }
@@ -202,6 +212,23 @@ export type RpcMethods = {
   'files.list': { params: { server: string; path?: string }; result: { directory: string; items: FileEntry[] } }
   'files.read': { params: { server: string; path: string }; result: { file: string; content: string } }
   'files.write': { params: { server: string; path: string; content: string }; result: { file: string } }
+  'files.writeBytes': { params: { server: string; path: string; data: string }; result: { file: string; bytes: number } }
+  'files.stat': { params: { server: string; path: string }; result: FileStat | null }
+  'files.search': { params: { server: string; query: string; dir?: string; content?: boolean; limit?: number }; result: unknown[] }
+  'files.mkdir': { params: { server: string; path: string }; result: { path: string } }
+  'files.rename': { params: { server: string; from: string; to: string }; result: { renamed: number } }
+  'files.copy': { params: { server: string; path: string }; result: { path: string | null } }
+  'files.delete': { params: { server: string; paths: string[]; trash?: boolean }; result: { ok: true } }
+  'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
+  'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
+  'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean } }
+  'servers.startup.get': { params: { server: string }; result: StartupInfo }
+  'servers.variables.get': { params: { server: string }; result: Variable[] }
+  'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
+  'servers.reinstall': { params: { server: string }; result: { status: 'installing' } }
+  'server.scope': { params: { server: string }; result: { server: string; game: string; inScope: boolean } }
+  'server.settings.get': { params: { server: string }; result: Record<string, string | number | boolean | null> }
+  'server.settings.set': { params: { server: string; values: Record<string, unknown> }; result: Record<string, string | number | boolean | null> }
   'players.list': { params: { server: string }; result: { items: PlayerInfo[]; reachable: boolean } }
   'players.get': { params: { server: string; player: string }; result: PlayerInfo }
   'players.action': { params: { server: string; player: string; action: PlayerAction; reason?: string; text?: string; duration?: number }; result: unknown }
@@ -226,6 +253,23 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'files.list': 'files.read',
   'files.read': 'files.read',
   'files.write': 'files.write',
+  'files.writeBytes': 'files.write',
+  'files.stat': 'files.read',
+  'files.search': 'files.read',
+  'files.mkdir': 'files.write',
+  'files.rename': 'files.write',
+  'files.copy': 'files.write',
+  'files.delete': 'files.write',
+  'files.compress': 'files.write',
+  'files.decompress': 'files.write',
+  'files.pull': 'files.write',
+  'servers.startup.get': 'servers.startup',
+  'servers.variables.get': 'servers.startup',
+  'servers.variables.set': 'servers.startup',
+  'servers.reinstall': 'servers.reinstall',
+  'server.scope': null,
+  'server.settings.get': null,
+  'server.settings.set': null,
   'players.list': 'players.read',
   'players.get': 'players.read',
   'players.action': 'players.manage',

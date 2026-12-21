@@ -1,12 +1,14 @@
 import type {
   ActionContext,
   ActionSlot,
+  ArchiveFormat,
   Area,
   ConfirmInput,
   ConsoleLine,
   FetchInit,
   FetchResult,
   FileEntry,
+  FileStat,
   PanelEvent,
   PlayerAction,
   PlayerInfo,
@@ -14,8 +16,11 @@ import type {
   RpcMethod,
   RpcMethods,
   ServerInfo,
+  StartupInfo,
   ToastInput,
   Tokens,
+  Variable,
+  VariableValues,
   WidgetSlot,
 } from './protocol'
 
@@ -54,6 +59,11 @@ export type Imperium = {
     list(): Promise<ServerInfo[]>
     get(id: string): Promise<ServerInfo>
     power(signal: 'start' | 'stop' | 'restart' | 'kill', id?: string): Promise<void>
+    scope(id?: string): Promise<{ server: string; game: string; inScope: boolean }>
+    startup(id?: string): Promise<StartupInfo>
+    variables: { get(id?: string): Promise<Variable[]>; set(values: VariableValues, id?: string): Promise<Variable[]> }
+    reinstall(id?: string): Promise<void>
+    settings: { get(id?: string): Promise<Record<string, string | number | boolean | null>>; set(values: Record<string, unknown>, id?: string): Promise<Record<string, string | number | boolean | null>> }
   }
   console: {
     onLine(fn: (line: ConsoleLine) => void): Off
@@ -64,6 +74,16 @@ export type Imperium = {
     list(path?: string, server?: string): Promise<FileEntry[]>
     read(path: string, server?: string): Promise<string>
     write(path: string, content: string, server?: string): Promise<void>
+    writeBytes(path: string, data: Uint8Array | string, server?: string): Promise<void>
+    stat(path: string, server?: string): Promise<FileStat | null>
+    search(query: string, opts?: { dir?: string; content?: boolean; limit?: number }, server?: string): Promise<unknown[]>
+    mkdir(path: string, server?: string): Promise<void>
+    rename(from: string, to: string, server?: string): Promise<void>
+    copy(path: string, server?: string): Promise<string | null>
+    delete(paths: string | string[], opts?: { trash?: boolean }, server?: string): Promise<void>
+    compress(paths: string | string[], opts?: { dir?: string; format?: ArchiveFormat; name?: string }, server?: string): Promise<string | null>
+    decompress(path: string, opts?: { dir?: string }, server?: string): Promise<number | null>
+    pull(opts: { url: string; dir?: string; name?: string; sha256?: string; sha512?: string }, server?: string): Promise<{ path: string | null; bytes: number | null; verified: boolean }>
   }
   players: {
     list(server?: string): Promise<PlayerInfo[]>

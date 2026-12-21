@@ -12,6 +12,12 @@ export type Transport = {
   server: () => string | null
 }
 
+const toBase64 = (b: Uint8Array) => {
+  let out = ''
+  for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(out)
+}
+
 const pick = <T extends object>(o: T, keys: (keyof T)[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Partial<T>
 
 export function build(t: Transport): Imperium {
@@ -55,6 +61,17 @@ export function build(t: Transport): Imperium {
       list: () => t.call('servers.list', {}),
       get: (id) => t.call('servers.get', { server: id }),
       power: async (signal, id) => void (await t.call('servers.power', { server: await at(id), signal })),
+      scope: async (id) => t.call('server.scope', { server: await at(id) }),
+      startup: async (id) => t.call('servers.startup.get', { server: await at(id) }),
+      variables: {
+        get: async (id) => t.call('servers.variables.get', { server: await at(id) }),
+        set: async (values, id) => t.call('servers.variables.set', { server: await at(id), values }),
+      },
+      reinstall: async (id) => void (await t.call('servers.reinstall', { server: await at(id) })),
+      settings: {
+        get: async (id) => t.call('server.settings.get', { server: await at(id) }),
+        set: async (values, id) => t.call('server.settings.set', { server: await at(id), values }),
+      },
     },
     console: {
       onLine: (f) => t.on('console.line', f as (d: unknown) => void, async () => t.call('console.subscribe', { server: await at() })),
@@ -65,6 +82,16 @@ export function build(t: Transport): Imperium {
       list: async (path, server) => (await t.call('files.list', { server: await at(server), path })).items,
       read: async (path, server) => (await t.call('files.read', { server: await at(server), path })).content,
       write: async (path, content, server) => void (await t.call('files.write', { server: await at(server), path, content })),
+      writeBytes: async (path, data, server) => void (await t.call('files.writeBytes', { server: await at(server), path, data: typeof data === 'string' ? data : toBase64(data) })),
+      stat: async (path, server) => t.call('files.stat', { server: await at(server), path }),
+      search: async (query, opts = {}, server) => t.call('files.search', { server: await at(server), query, ...opts }),
+      mkdir: async (path, server) => void (await t.call('files.mkdir', { server: await at(server), path })),
+      rename: async (from, to, server) => void (await t.call('files.rename', { server: await at(server), from, to })),
+      copy: async (path, server) => (await t.call('files.copy', { server: await at(server), path })).path,
+      delete: async (paths, opts = {}, server) => void (await t.call('files.delete', { server: await at(server), paths: Array.isArray(paths) ? paths : [paths], ...opts })),
+      compress: async (paths, opts = {}, server) => (await t.call('files.compress', { server: await at(server), paths: Array.isArray(paths) ? paths : [paths], ...opts })).path,
+      decompress: async (path, opts = {}, server) => (await t.call('files.decompress', { server: await at(server), path, ...opts })).entries,
+      pull: async (opts, server) => t.call('files.pull', { server: await at(server), ...opts }),
     },
     players: {
       list: async (server) => (await t.call('players.list', { server: await at(server) })).items,
