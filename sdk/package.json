@@ -1,6 +1,6 @@
 {
   "name": "@imperium/sdk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "license": "MIT",
   "description": "Build plugins and themes for the Imperium game panel.",
