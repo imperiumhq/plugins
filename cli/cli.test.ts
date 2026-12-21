@@ -119,4 +119,45 @@ describe('first-party ids and server scope', () => {
     expect(firstPartySource('https://github.com/imperiumhq/plugin-rust')).toBe(true)
     for (const s of ['https://github.com/imperiumhq', 'https://github.com/imperiumhq/a/b', 'http://github.com/imperiumhq/x', 'https://github.com.evil.net/imperiumhq/x', 'https://github.com/imperiumhqx/y', 'https://user@github.com/imperiumhq/x']) expect(firstPartySource(s)).toBe(false)
   })
+
+  test('sign and verify apply the first-party rule', async () => {
+    const pem = readFileSync(join(root, 'signer.pem'), 'utf8')
+    const pub = { 'imp-test-1': publicKeyOf(pem) }
+    const dir = official('signed-rust')
+    await pack(dir, { out: join(root, 'signed-rust.imp'), reproducible: true, firstParty: true })
+    await expect(signFile(join(root, 'signed-rust.imp'), pem, 'imp-test-1')).rejects.toThrow('imperium. namespace')
+    await expect(signFile(join(root, 'signed-rust.imp'), pem, 'imp-test-1', 'https://github.com/evil/x')).rejects.toThrow('--source must be')
+    const sig = await signFile(join(root, 'signed-rust.imp'), pem, 'imp-test-1', 'https://github.com/imperiumhq/plugin-rust')
+    expect(sig.source).toBe('https://github.com/imperiumhq/plugin-rust')
+    expect((await verifyFile(join(root, 'signed-rust.imp'), pub)).ok).toBe(true)
+    const r = await pack(dir, { out: join(root, 'signed-rust2.imp'), reproducible: true, firstParty: true, key: join(root, 'signer.pem'), keyId: 'imp-test-1', source: 'https://github.com/imperiumhq/plugin-rust' })
+    expect(r.signature?.source).toBe('https://github.com/imperiumhq/plugin-rust')
+  })
+})
+
+describe('what pack includes', () => {
+  test('skips sources, tests and dotfiles by default, keeps manifest files, and reads .impignore', async () => {
+    const dir = source('ignore')
+    for (const f of ['src/server.ts', 'tests/a.test.ts', 'fixtures/x.json', '.github/workflows/ci.yml', 'dist/server.js.map', 'package.json', 'bun.lock', 'tsconfig.json', 'LICENSE', 'assets/logo.png', 'notes/draft.md', 'docs/guide.md']) {
+      mkdirSync(join(dir, f, '..'), { recursive: true })
+      writeFileSync(join(dir, f), 'x')
+    }
+    const names = async (n: string) => [...readZip(new Uint8Array(readFileSync((await pack(dir, { out: join(root, `${n}.imp`), reproducible: true })).out))).keys()]
+    expect(await names('ig1')).toEqual(['LICENSE', 'README.md', 'assets/logo.png', 'dist/server.js', 'docs/guide.md', 'imperium.json', 'notes/draft.md'])
+    writeFileSync(join(dir, '.impignore'), '# mine\nnotes/\n**/*.md\n!README.md\n!src/\n')
+    expect(await names('ig2')).toEqual(['LICENSE', 'README.md', 'assets/logo.png', 'dist/server.js', 'imperium.json', 'src/server.ts'])
+    const a = await pack(dir, { out: join(root, 'ig3.imp'), reproducible: true })
+    const b = await pack(dir, { out: join(root, 'ig4.imp'), reproducible: true })
+    expect(a.sha256).toBe(b.sha256)
+  })
+
+  test('files the manifest points at are packed even inside skipped folders', async () => {
+    const dir = source('ignore-kept')
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'src/server.js'), 'export default {}')
+    writeFileSync(join(dir, 'src/other.ts'), 'x')
+    writeFileSync(join(dir, 'imperium.json'), JSON.stringify({ id: 'acme.notes', name: 'Notes', version: '1.0.0', kind: 'plugin', engine: '>=1.0.0', permissions: ['routes'], server: 'src/server.js' }))
+    const r = await pack(dir, { out: join(root, 'kept.imp'), reproducible: true })
+    expect([...readZip(new Uint8Array(readFileSync(r.out))).keys()]).toEqual(['README.md', 'dist/server.js', 'imperium.json', 'src/server.js'])
+  })
 })
