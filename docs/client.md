@@ -185,6 +185,15 @@ imperium.widgets.add({
 
 The panel draws the card around your widget, so do not add your own border or background at the top level.
 
+A widget with nothing to show can hide its card:
+
+```ts
+if (!notes.length) imperium.frame.hide()
+else imperium.frame.show()
+```
+
+A sandboxed widget whose content is 0 pixels tall, or a trusted widget whose root element is, is hidden the same way. The card comes back once it has height again or you call `show()`. `frame.hide()` does nothing in pages and settings, and in trusted code use the 0 height instead.
+
 ## Actions
 
 ```ts
@@ -463,7 +472,40 @@ const sure = await imperium.dialog.confirm({
 })
 ```
 
+```ts
+const name = await imperium.dialog.prompt({
+  title: 'Rename the kit',
+  label: 'Name',
+  value: kit.name,
+  required: true,
+  maxLength: 32,
+  pattern: '[A-Za-z0-9 _-]+',
+  patternHint: 'Letters, digits, spaces, _ and -.',
+})
+if (name !== null) await save(name)
+```
+
+`prompt` resolves to the text, or `null` when the user cancels. The panel checks `required`, `minLength`, `maxLength` (up to 2000) and `pattern` (up to 200 characters, matched against the whole value) before the user can confirm, and shows `patternHint` under the field. `secret: true` masks the input, for things like a password or token. `multiline: true` gives a larger box. One dialog per plugin can be open at a time.
+
 `tone` is `good`, `bad` or `info`. Toasts and dialogs are drawn by the panel, so they look native and sit above everything, even from inside a small widget frame. A dialog always names your plugin so the user knows who is asking.
+
+## Pictures from other sites
+
+```ts
+const src = await imperium.images.url('https://avatars.steamstatic.com/abc_full.jpg')
+const list = await imperium.images.urls(players.map((p) => p.avatar))
+```
+
+Sandboxed frames cannot load pictures from the internet. List the hosts in the manifest's `images` field, then ask for proxied addresses. `urls` takes up to 100 at a time and returns `null` for any it cannot proxy. The addresses work for about an hour.
+
+## Game query and RCON
+
+```ts
+const q = await imperium.game.query()
+const r = await imperium.game.rcon('status')
+```
+
+`query(opts?, server?)` needs `servers.read`; `opts` can name a `protocol` and one of the server's `port`s. `rcon(command, server?)` needs `game.rcon` and an `rcon` profile, and the user needs `console.send` on the server. Both default to the open server. See the server docs for the limits.
 
 ## Theme tokens
 
@@ -528,7 +570,7 @@ A trusted plugin's module may also export a default function. The panel calls it
 
 ## Frame sizing
 
-In a sandbox the panel watches your frame's content and sets the frame's height to match, up to 20,000 pixels. You do not need to do anything. Keep the top level element in normal flow (not `position: fixed` or `absolute`) so its height can be measured. Width always follows the space the panel gives you, down to 390 pixels on phones.
+In a sandbox the panel watches your frame's content and sets the frame's height to match, up to 20,000 pixels. A widget at 0 pixels hides its card, see Widgets. You do not need to do anything. Keep the top level element in normal flow (not `position: fixed` or `absolute`) so its height can be measured. Width always follows the space the panel gives you, down to 390 pixels on phones.
 
 ## Errors and failure states
 
@@ -551,7 +593,7 @@ try {
 | `invalid` | A field is missing or wrong. The message says which |
 | `not_found` | The page, server or player does not exist |
 | `timeout` | No answer in 15 seconds |
-| `busy` | Too many calls waiting at once, or a confirm dialog from this plugin is already open |
+| `busy` | Too many calls waiting at once, or a dialog from this plugin is already open |
 | `rate_limited` | Over 600 API calls a minute for one user |
 | `stopped` | The plugin was turned off while the call was waiting |
 

@@ -56,11 +56,23 @@ A plugin with `games` or `match` only applies to matching servers. The panel enf
 
 ## Files from the internet
 
-`files.pull` only accepts `https` URLs whose host is in the manifest's `network` list, and the panel checks this and that the host is public before the node gets the URL. Pass a `sha256` or `sha512` digest for anything you run, so a changed download is refused. `files.writeBytes` is capped at 16 MB per call.
+`files.pull` only accepts `https` URLs whose host is in the manifest's `network` list, and the panel checks this and that the host is public before the node gets the URL. The panel follows up to 5 redirects itself and checks every hop the same way, so a listed host cannot bounce the node to a private address. The only hosts allowed without being listed are GitHub's download hosts, and only right after an allowed `github.com` or `api.github.com`. `ctx.fetch` follows redirects under the same rules and drops `authorization` when the host changes. Pass a `sha256` or `sha512` digest for anything you run, so a changed download is refused. `files.writeBytes` is capped at 16 MB per call.
+
+## Pictures from other sites
+
+Sandboxed frames can only load pictures through `/api/plugins/<id>/img`. The panel signs each address for an hour, fetches it itself, refuses private addresses, hosts outside the manifest's `images` list and anything that is not a raster image by its first bytes, caps it at 5 MB and sends it with a locked-down content policy. SVG is never proxied because it can carry script.
+
+## RCON
+
+`game.rcon` is shown to admins as risky: RCON is full control of the game. The plugin never receives the password. The panel reads it from the server's variables, only connects to the server's own allocations, checks that the user (or the plugin in the background) has `console.send` on that server, and writes every command to the activity log. Commands are one line up to 1000 characters, output is capped at 64 KB, and each plugin is limited to 120 commands a minute per server.
+
+## Player providers and schedules
+
+A player provider only answers for servers in its plugin's scope and runs as the person using the page, so it cannot see more than they can. The panel still records actions and bans itself. A schedule made by a person is checked against that person again every time it is due; if they lost access, were suspended or deleted, the run is skipped and logged.
 
 ## Startup variables
 
-`servers.startup` can only change variables the owner could change. Hidden or locked variables need `servers.startup.admin`, which admins see as its own risky permission on install. Variable values are never written to the audit log, only their names.
+`servers.startup` can only change variables the owner could change. Hidden or locked variables need `servers.startup.admin`, which admins see as its own risky permission on install. Variable values are never written to the audit log, only their names. `servers.startup.get` shows the template's install script read-only; plugins cannot change it.
 
 ## Routes and assets
 
