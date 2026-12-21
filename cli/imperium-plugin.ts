@@ -47,7 +47,7 @@ export function load(path: string): Map<string, Uint8Array> {
   }
 }
 
-export function check(files: Map<string, Uint8Array>): Manifest {
+export function check(files: Map<string, Uint8Array>, opts: { firstParty?: boolean } = {}): Manifest {
   const raw = files.get(MANIFEST_FILE)
   if (!raw) throw new CliError(`There is no ${MANIFEST_FILE} at the root of the package.`)
   let json: unknown
@@ -56,7 +56,7 @@ export function check(files: Map<string, Uint8Array>): Manifest {
   } catch (e) {
     throw new CliError(`${MANIFEST_FILE} is not valid JSON: ${e instanceof Error ? e.message : e}`)
   }
-  const r = validateManifest(json, { files: files.keys() })
+  const r = validateManifest(json, { files: files.keys(), reserved: !!opts.firstParty })
   if (!r.ok) throw new CliError(`${MANIFEST_FILE} has problems:\n${r.problems.map((p) => `  ${p.path || '(root)'}: ${p.message}`).join('\n')}`)
   return r.manifest
 }
@@ -108,10 +108,10 @@ export async function verifyFile(file: string, keys: Record<string, string>) {
   return { sig, ...r }
 }
 
-export async function pack(dir: string, opts: { out?: string; key?: string; keyId?: string; reproducible?: boolean } = {}) {
+export async function pack(dir: string, opts: { out?: string; key?: string; keyId?: string; reproducible?: boolean; firstParty?: boolean } = {}) {
   const stats = new Map<string, { mtime: Date; mode: number }>()
   const files = collect(dir, stats)
-  const manifest = check(files)
+  const manifest = check(files, { firstParty: opts.firstParty })
   const entries: ZipEntry[] = [...files].map(([name, data]) => (opts.reproducible ? { name, data } : { name, data, mtime: stats.get(name)!.mtime, mode: stats.get(name)!.mode }))
   const zip = writeZip(entries)
   if (zip.length > LIMITS.packageBytes) throw new CliError(`The package is over the ${LIMITS.packageBytes / 1024 / 1024} MB limit.`)
@@ -135,14 +135,17 @@ export function keygen(name: string) {
 
 const USAGE = `imperium-plugin <command>
 
-  validate <folder|file.imp>                      check the manifest and every file
+  validate <folder|file.imp> [--first-party]      check the manifest and every file
   pack <folder> [-o out.imp] [--reproducible]     zip the folder into an .imp and print its SHA-256
+       [--first-party]
        [--key key.pem --key-id id]                also sign it
   sign <file.imp> --key key.pem --key-id id       write file.imp.sig
   verify <file.imp> <public key> [--key-id id]    check file.imp.sig against a base64 public key
   keygen [name]                                   make an ed25519 signing key (name.pem) and print its public key
 
-  --reproducible sorts entries and fixes timestamps and file modes, so the same source always gives the same SHA-256.`
+  --reproducible sorts entries and fixes timestamps and file modes, so the same source always gives the same SHA-256.
+  --first-party allows an imperium. id on validate and pack. Panels still refuse such a package unless the
+                Imperium registry signed it with a source under https://github.com/imperiumhq/.`
 
 function flag(args: string[], ...names: string[]) {
   for (const n of names) {
@@ -169,8 +172,9 @@ export async function run(argv: string[], print: (s: string) => void = console.l
   const cmd = args.shift()
   try {
     if (cmd === 'validate') {
+      const firstParty = toggle(args, '--first-party')
       const target = args[0] ?? '.'
-      const m = check(load(target))
+      const m = check(load(target), { firstParty })
       print(`ok ${m.id} ${m.version} (${m.kind})`)
       if (m.kind === 'plugin' && m.permissions.length) print(`permissions: ${m.permissions.join(', ')}`)
       return 0
@@ -180,7 +184,8 @@ export async function run(argv: string[], print: (s: string) => void = console.l
       const key = flag(args, '-k', '--key')
       const keyId = flag(args, '--key-id')
       const reproducible = toggle(args, '--reproducible')
-      const r = await pack(args[0] ?? '.', { out, key, keyId, reproducible })
+      const firstParty = toggle(args, '--first-party')
+      const r = await pack(args[0] ?? '.', { out, key, keyId, reproducible, firstParty })
       print(`packed ${r.manifest.id} ${r.manifest.version}: ${r.files} files, ${r.bytes} bytes${reproducible ? ', reproducible' : ''}`)
       print(`file    ${r.out}`)
       print(`sha256  ${r.sha256}`)

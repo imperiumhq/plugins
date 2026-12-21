@@ -2,7 +2,9 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseSig } from '../sdk/signature'
+import { createPrivateKey } from 'node:crypto'
+import { firstPartySource } from '../sdk/manifest'
+import { parseSig, signPackage, verifySig } from '../sdk/signature'
 import { keygen, pack, publicKeyOf, run, signFile, verifyFile } from './imperium-plugin'
 import { readZip } from './zip'
 
@@ -75,5 +77,46 @@ describe('sign and verify', () => {
     writeFileSync(join(root, 't.imp'), bytes)
     const tampered = await verifyFile(join(root, 't.imp'), { 'imp-test-1': k.publicKey }).catch((e: Error) => ({ ok: false as const, reason: e.message }))
     expect(tampered.ok).toBe(false)
+  })
+})
+
+describe('first-party ids and server scope', () => {
+  const official = (name: string, extra: Record<string, unknown> = {}) => {
+    const dir = source(name)
+    writeFileSync(join(dir, 'imperium.json'), JSON.stringify({ id: 'imperium.rust', name: 'Rust', version: '1.0.0', kind: 'plugin', engine: '>=1.0.0', permissions: ['routes'], server: 'dist/server.js', ...extra }))
+    return dir
+  }
+
+  test('imperium. ids need --first-party', async () => {
+    const dir = official('rust')
+    const out: string[] = []
+    expect(await run(['validate', dir], (s) => out.push(s))).toBe(1)
+    expect(out.join('\n')).toContain('kept for official packages')
+    expect(await run(['validate', '--first-party', dir], () => {})).toBe(0)
+    const r = await pack(dir, { out: join(root, 'rust.imp'), reproducible: true, firstParty: true })
+    expect(r.manifest.id).toBe('imperium.rust')
+  })
+
+  test('games, match and server settings are checked', async () => {
+    const ok = official('scoped', { games: ['rust'], match: { egg: '^Rust' }, settings: [{ key: 'wipeDay', type: 'text', label: 'Wipe day', scope: 'server' }] })
+    expect(await run(['validate', '--first-party', ok], () => {})).toBe(0)
+    for (const bad of [{ games: ['quake'] }, { games: [] }, { match: { egg: '(a+)+$' } }, { match: { name: 'x' } }, { match: { image: '(?=x)' } }, { settings: [{ key: 'x', type: 'text', label: 'X', scope: 'node' }] }]) {
+      const out: string[] = []
+      expect(await run(['validate', '--first-party', official(`bad-${Math.random().toString(36).slice(2, 8)}`, bad)], (s) => out.push(s))).toBe(1)
+    }
+  })
+
+  test('a signature can carry its source repo, which is part of the signed message', async () => {
+    const key = await crypto.subtle.importKey('pkcs8', new Uint8Array(createPrivateKey(readFileSync(join(root, 'signer.pem'), 'utf8')).export({ type: 'pkcs8', format: 'der' })), { name: 'Ed25519' }, false, ['sign'])
+    const pub = { 'imp-test-1': publicKeyOf(readFileSync(join(root, 'signer.pem'), 'utf8')) }
+    const hash = 'a'.repeat(64)
+    const sig = await signPackage(key, 'imp-test-1', 'imperium.rust', '1.0.0', hash, new Date('2026-12-01T00:00:00Z'), 'https://github.com/imperiumhq/plugin-rust')
+    expect(parseSig(JSON.stringify(sig))).toEqual(sig)
+    expect((await verifySig(sig, { id: 'imperium.rust', version: '1.0.0', sha256: hash }, pub)).ok).toBe(true)
+    expect((await verifySig({ ...sig, source: 'https://github.com/evil/plugin-rust' }, { id: 'imperium.rust', version: '1.0.0', sha256: hash }, pub)).ok).toBe(false)
+    const { source: _s, ...bare } = sig
+    expect((await verifySig(bare, { id: 'imperium.rust', version: '1.0.0', sha256: hash }, pub)).ok).toBe(false)
+    expect(firstPartySource('https://github.com/imperiumhq/plugin-rust')).toBe(true)
+    for (const s of ['https://github.com/imperiumhq', 'https://github.com/imperiumhq/a/b', 'http://github.com/imperiumhq/x', 'https://github.com.evil.net/imperiumhq/x', 'https://github.com/imperiumhqx/y', 'https://user@github.com/imperiumhq/x']) expect(firstPartySource(s)).toBe(false)
   })
 })
