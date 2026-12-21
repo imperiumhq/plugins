@@ -74,6 +74,10 @@ export function build(t: Transport): Imperium {
         set: async (values, id) => t.call('server.settings.set', { server: await at(id), values }),
       },
     },
+    game: {
+      query: async (opts = {}, server) => t.call('game.query', { server: await at(server), ...opts }),
+      rcon: async (command, server) => t.call('game.rcon', { server: await at(server), command }),
+    },
     console: {
       onLine: (f) => t.on('console.line', f as (d: unknown) => void, async () => t.call('console.subscribe', { server: await at() })),
       send: async (command, server) => void (await t.call('console.send', { server: await at(server), command })),

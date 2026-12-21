@@ -198,6 +198,9 @@ export type ClientCapabilities = { protocol: number; permissions: Permission[]; 
 export type ArchiveFormat = 'zip' | 'tar' | 'tar.gz' | 'tar.zst' | 'tar.xz' | 'tar.bz2'
 export type Variable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable?: boolean }
 export type StartupInfo = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: Variable[] }
+export type QueryProtocol = 'minecraft' | 'bedrock' | 'source' | 'cfx' | 'tcp'
+export type GameQuery = { protocol: QueryProtocol; port: number; online: boolean; name?: string | null; map?: string | null; version?: string | null; players?: number | null; max?: number | null; list?: { name: string; id?: string; ping?: number; time?: number }[]; ping?: number } & Record<string, unknown>
+export type RconResult = { output: string; truncated: boolean; protocol: 'source' | 'webrcon' | 'telnet' | 'battleye' }
 export type VariableValues = Record<string, string | number | boolean | null>
 export type FetchInit = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; query?: Record<string, string> }
 export type FetchResult = { status: number; ok: boolean; type: string; body: unknown }
@@ -225,6 +228,8 @@ export type RpcMethods = {
   'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
   'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
   'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number } }
+  'game.query': { params: { server: string; protocol?: QueryProtocol; port?: number }; result: GameQuery }
+  'game.rcon': { params: { server: string; command: string }; result: RconResult }
   'servers.startup.get': { params: { server: string }; result: StartupInfo }
   'servers.variables.get': { params: { server: string }; result: Variable[] }
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
@@ -268,6 +273,8 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'files.compress': 'files.write',
   'files.decompress': 'files.write',
   'files.pull': 'files.write',
+  'game.query': 'servers.read',
+  'game.rcon': 'game.rcon',
   'servers.startup.get': 'servers.startup',
   'servers.variables.get': 'servers.startup',
   'servers.variables.set': 'servers.startup',

@@ -8,11 +8,14 @@ import type {
   FetchInit,
   FetchResult,
   FileEntry,
+  GameQuery,
   ClientCapabilities,
   FileStat,
   PanelEvent,
   PlayerAction,
   PlayerInfo,
+  QueryProtocol,
+  RconResult,
   RenderContext,
   RpcMethod,
   RpcMethods,
@@ -66,6 +69,10 @@ export type Imperium = {
     variables: { get(id?: string): Promise<Variable[]>; set(values: VariableValues, id?: string): Promise<Variable[]> }
     reinstall(id?: string): Promise<void>
     settings: { get(id?: string): Promise<Record<string, string | number | boolean | null>>; set(values: Record<string, unknown>, id?: string): Promise<Record<string, string | number | boolean | null>> }
+  }
+  game: {
+    query(opts?: { protocol?: QueryProtocol; port?: number }, server?: string): Promise<GameQuery>
+    rcon(command: string, server?: string): Promise<RconResult>
   }
   console: {
     onLine(fn: (line: ConsoleLine) => void): Off
