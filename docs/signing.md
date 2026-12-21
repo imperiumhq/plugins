@@ -78,6 +78,10 @@ The panel has the registry's public keys built in, each under a `keyId` such as 
 
 The Plugins page shows when the list was last fetched and checked, and the error if the last try failed. Panels with no internet access can turn the daily check off with `PLUGIN_REVOCATION_URL=off`. Signatures are still checked, since that needs no network.
 
+## First-party packages
+
+The registry signature may name the package's source repo in a `source` field, covered by the signature. The panel only installs packages with ids starting with `imperium.` when the signature checks out against the pinned Imperium key and `source` is a repo under `https://github.com/imperiumhq/`. Signatures without `source` keep working for every other id.
+
 ## Check a signature by hand
 
 You do not have to trust the panel's word. The `.imp.sig` file next to a package looks like this:
@@ -120,6 +124,8 @@ acme.player-notes
 5f1c0e...
 ```
 
+When the signature has a `source`, one more line follows the hash: `source ` and then the URL, for example `source https://github.com/imperiumhq/plugin-rust`.
+
 For example, with Bun or Node:
 
 ```ts
@@ -128,7 +134,7 @@ import { readFileSync } from 'node:fs'
 
 const sig = JSON.parse(readFileSync('acme.player-notes-1.2.0.imp.sig', 'utf8'))
 const key = createPublicKey({ key: Buffer.from('MCowBQYDK2VwAyEA...', 'base64'), format: 'der', type: 'spki' })
-const message = Buffer.from(`imperium-plugin-v1\n${sig.id}\n${sig.version}\n${sig.sha256}`)
+const message = Buffer.from(`imperium-plugin-v1\n${sig.id}\n${sig.version}\n${sig.sha256}${sig.source ? `\nsource ${sig.source}` : ''}`)
 console.log(verify(null, message, key, Buffer.from(sig.sig, 'base64')))
 ```
 
