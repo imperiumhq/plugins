@@ -83,6 +83,7 @@ export type PluginInfo = Common & {
   permissions: Permission[]
   client: Asset | null
   settings: Record<string, unknown>
+  hosts?: string[]
   games: string[] | null
   match: Record<string, string> | null
 }
@@ -113,6 +114,7 @@ export type AdminExtra = {
   permissions: Permission[]
   network: string[]
   images: string[]
+  extraHosts?: { key: string; host: string; for: string[] }[]
   settingsSchema: SettingField[]
   settings: Record<string, unknown>
   packageHash: string
@@ -211,6 +213,12 @@ export type PromptInput = { title: string; body?: string; label?: string; placeh
 export type PanelEvent = 'server.started' | 'server.stopped' | 'player.joined' | 'player.left' | 'theme.changed' | 'nav.changed'
 export const panelEvents: readonly PanelEvent[] = ['server.started', 'server.stopped', 'player.joined', 'player.left', 'theme.changed', 'nav.changed']
 
+export type Backup = { id: string; name: string; bytes: number | null; ok: boolean | null; locked: boolean; error: string | null; createdAt: string; completedAt: string | null }
+export type StartupImages = { image: string; images: { label: string; image: string }[]; listed: boolean }
+export type ServerDatabase = { id: string; name: string; username: string; host: string; port: number; password: string | null }
+export type FileTask = { id: string; kind: 'pull' | 'compress' | 'decompress'; state: 'running' | 'done' | 'failed'; result: { path?: string | null; bytes?: number | null; verified?: boolean; entries?: number | null } | null; error: string | null }
+export type Pending = { $task: { id: string; extra: Record<string, unknown> } }
+
 export type RpcMethods = {
   'servers.list': { params: Record<string, never>; result: ServerInfo[] }
   'servers.get': { params: { server: string }; result: ServerInfo }
@@ -219,6 +227,7 @@ export type RpcMethods = {
   'console.send': { params: { server: string; command: string }; result: { ok: true } }
   'files.list': { params: { server: string; path?: string }; result: { directory: string; items: FileEntry[] } }
   'files.read': { params: { server: string; path: string }; result: { file: string; content: string } }
+  'files.readBytes': { params: { server: string; path: string; offset?: number; length?: number }; result: { data: string; offset: number; length: number; size: number; end: boolean } }
   'files.write': { params: { server: string; path: string; content: string }; result: { file: string } }
   'files.writeBytes': { params: { server: string; path: string; data: string }; result: { file: string; bytes: number } }
   'files.stat': { params: { server: string; path: string }; result: FileStat | null }
@@ -230,11 +239,19 @@ export type RpcMethods = {
   'files.compress': { params: { server: string; paths: string[]; dir?: string; format?: ArchiveFormat; name?: string }; result: { path: string | null } }
   'files.decompress': { params: { server: string; path: string; dir?: string }; result: { entries: number | null } }
   'files.pull': { params: { server: string; url: string; dir?: string; name?: string; sha256?: string; sha512?: string }; result: { path: string | null; bytes: number | null; verified: boolean; url: string; redirects: number } }
+  'files.task.get': { params: { server: string; task: string; wait?: number }; result: FileTask }
   'game.query': { params: { server: string; protocol?: QueryProtocol; port?: number }; result: GameQuery }
   'game.rcon': { params: { server: string; command: string }; result: RconResult }
   'servers.startup.get': { params: { server: string }; result: StartupInfo }
   'servers.variables.get': { params: { server: string }; result: Variable[] }
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
+  'servers.startup.images': { params: { server: string }; result: StartupImages }
+  'servers.startup.setImage': { params: { server: string; image: string }; result: { image: string; label: string | null } }
+  'servers.setSoftware': { params: { server: string; software: string; version: string }; result: { software: string; version: string } }
+  'servers.backups.create': { params: { server: string; name?: string; ignored?: string[]; locked?: boolean }; result: Backup }
+  'servers.backups.list': { params: { server: string }; result: Backup[] }
+  'servers.backups.get': { params: { server: string; backup: string }; result: Backup }
+  'databases.list': { params: { server: string }; result: { items: ServerDatabase[] } }
   'servers.reinstall': { params: { server: string }; result: { status: 'installing' } }
   'server.scope': { params: { server: string }; result: { server: string; game: string; inScope: boolean } }
   'plugin.capabilities': { params: Record<string, never>; result: ClientCapabilities }
@@ -242,7 +259,7 @@ export type RpcMethods = {
   'server.settings.set': { params: { server: string; values: Record<string, unknown> }; result: Record<string, string | number | boolean | null> }
   'players.list': { params: { server: string }; result: { items: PlayerInfo[]; reachable: boolean } }
   'players.get': { params: { server: string; player: string }; result: PlayerInfo }
-  'players.action': { params: { server: string; player: string; action: PlayerAction; reason?: string; text?: string; duration?: number }; result: unknown }
+  'players.action': { params: { server: string; player: string; action: PlayerAction; reason?: string; text?: string; duration?: number; target?: string | { x: number; y?: number; z: number }; inputs?: Record<string, unknown> }; result: unknown }
   'users.list': { params: { q?: string; limit?: number; cursor?: string }; result: { items: { id: string; username: string; name: string; email: string; admin: boolean }[]; next: string | null } }
   'nodes.list': { params: Record<string, never>; result: { id: string; name: string; status: string }[] }
   'storage.get': { params: { key: string }; result: unknown }
@@ -264,6 +281,7 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'console.send': 'console.write',
   'files.list': 'files.read',
   'files.read': 'files.read',
+  'files.readBytes': 'files.read',
   'files.write': 'files.write',
   'files.writeBytes': 'files.write',
   'files.stat': 'files.read',
@@ -275,11 +293,19 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'files.compress': 'files.write',
   'files.decompress': 'files.write',
   'files.pull': 'files.write',
+  'files.task.get': 'files.write',
   'game.query': 'servers.read',
   'game.rcon': 'game.rcon',
   'servers.startup.get': 'servers.startup',
   'servers.variables.get': 'servers.startup',
   'servers.variables.set': 'servers.startup',
+  'servers.startup.images': 'servers.startup',
+  'servers.startup.setImage': 'servers.startup',
+  'servers.setSoftware': 'servers.startup',
+  'servers.backups.create': 'servers.backups',
+  'servers.backups.list': 'servers.backups',
+  'servers.backups.get': 'servers.backups',
+  'databases.list': 'databases.read',
   'servers.reinstall': 'servers.reinstall',
   'server.scope': null,
   'plugin.capabilities': null,
@@ -313,13 +339,14 @@ export type LocalMethods = {
   toast: { params: ToastInput; result: null }
   'dialog.confirm': { params: ConfirmInput; result: boolean }
   'dialog.prompt': { params: PromptInput; result: string | null }
+  'link.open': { params: { url: string }; result: { opened: boolean } }
   'theme.tokens': { params: Record<string, never>; result: Tokens }
   fetch: { params: { path: string } & FetchInit; result: FetchResult }
   'console.subscribe': { params: { server: string }; result: null }
   'events.subscribe': { params: { names: PanelEvent[] }; result: null }
 }
 export type LocalMethod = keyof LocalMethods
-export const localMethods: readonly LocalMethod[] = ['sidebar.add', 'pages.add', 'widgets.add', 'actions.add', 'palette.add', 'settings.section', 'ui.remove', 'nav.go', 'nav.current', 'server.current', 'toast', 'dialog.confirm', 'dialog.prompt', 'theme.tokens', 'fetch', 'console.subscribe', 'events.subscribe']
+export const localMethods: readonly LocalMethod[] = ['sidebar.add', 'pages.add', 'widgets.add', 'actions.add', 'palette.add', 'settings.section', 'ui.remove', 'nav.go', 'nav.current', 'server.current', 'toast', 'dialog.confirm', 'dialog.prompt', 'link.open', 'theme.tokens', 'fetch', 'console.subscribe', 'events.subscribe']
 
 export const localPermission: Partial<Record<LocalMethod, Permission>> = { 'console.subscribe': 'console.read' }
 export const eventPermission: Partial<Record<PanelEvent, Permission>> = { 'server.started': 'servers.read', 'server.stopped': 'servers.read', 'player.joined': 'players.read', 'player.left': 'players.read' }
@@ -365,6 +392,8 @@ export const limits = {
   height: 20_000,
   callTimeout: 15_000,
   dialogTimeout: 600_000,
+  workTimeout: 3_600_000,
+  link: 2000,
   invokeTimeout: 10_000,
   readyTimeout: 8_000,
   pending: 256,
@@ -442,6 +471,20 @@ export function clientCapabilities(info: Pick<PluginInfo, 'permissions' | 'trust
   const ok = (p: Permission | null | undefined) => !p || info.permissions.includes(p)
   const methods = [...rpcMethods.filter((m) => ok(rpcPermission[m])), ...localMethods.filter((m) => ok(localPermission[m]))]
   return { protocol: PROTOCOL, permissions: [...info.permissions], trusted: info.trusted, games: info.games ?? null, match: info.match ?? null, methods }
+}
+
+export const workMethods: readonly Method[] = ['files.pull', 'files.compress', 'files.decompress']
+
+export const isPending = (v: unknown): v is Pending => obj(v) && obj(v.$task) && typeof v.$task.id === 'string'
+
+export function readLink(raw: unknown): URL | null {
+  if (typeof raw !== 'string' || !raw || raw.length > limits.link || /[\u0000-\u0020\u007f]/.test(raw)) return null
+  try {
+    const u = new URL(raw)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && !u.username && !u.password ? u : null
+  } catch {
+    return null
+  }
 }
 
 const promptText = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)

@@ -2,6 +2,7 @@ import type {
   ActionContext,
   ActionSlot,
   ArchiveFormat,
+  Backup,
   Area,
   ConfirmInput,
   PromptInput,
@@ -21,6 +22,8 @@ import type {
   RpcMethod,
   RpcMethods,
   ServerInfo,
+  ServerDatabase,
+  StartupImages,
   StartupInfo,
   ToastInput,
   Tokens,
@@ -68,6 +71,16 @@ export type Imperium = {
     scope(id?: string): Promise<{ server: string; game: string; inScope: boolean }>
     startup(id?: string): Promise<StartupInfo>
     variables: { get(id?: string): Promise<Variable[]>; set(values: VariableValues, id?: string): Promise<Variable[]> }
+    images(id?: string): Promise<StartupImages>
+    setImage(image: string, id?: string): Promise<{ image: string; label: string | null }>
+    setSoftware(installed: { software: string; version: string }, id?: string): Promise<{ software: string; version: string }>
+    backups: {
+      create(opts?: { name?: string; ignored?: string[]; locked?: boolean }, id?: string): Promise<Backup>
+      list(id?: string): Promise<Backup[]>
+      get(backup: string, id?: string): Promise<Backup>
+      wait(backup: string, timeoutMs?: number, id?: string): Promise<{ backup: Backup; finished: boolean }>
+    }
+    databases(id?: string): Promise<ServerDatabase[]>
     reinstall(id?: string): Promise<void>
     settings: { get(id?: string): Promise<Record<string, string | number | boolean | null>>; set(values: Record<string, unknown>, id?: string): Promise<Record<string, string | number | boolean | null>> }
   }
@@ -83,6 +96,7 @@ export type Imperium = {
   files: {
     list(path?: string, server?: string): Promise<FileEntry[]>
     read(path: string, server?: string): Promise<string>
+    readBytes(path: string, opts?: { offset?: number; length?: number }, server?: string): Promise<{ data: Uint8Array; offset: number; length: number; size: number; end: boolean }>
     write(path: string, content: string, server?: string): Promise<void>
     writeBytes(path: string, data: Uint8Array | string, server?: string): Promise<void>
     stat(path: string, server?: string): Promise<FileStat | null>
@@ -98,7 +112,7 @@ export type Imperium = {
   players: {
     list(server?: string): Promise<PlayerInfo[]>
     get(player: string, server?: string): Promise<PlayerInfo>
-    action(player: string, action: PlayerAction, opts?: { reason?: string; text?: string; duration?: number }, server?: string): Promise<void>
+    action(player: string, action: PlayerAction, opts?: { reason?: string; text?: string; duration?: number; target?: string | { x: number; y?: number; z: number }; inputs?: Record<string, unknown> }, server?: string): Promise<void>
     kick(player: string, reason?: string, server?: string): Promise<void>
     ban(player: string, opts?: { reason?: string; duration?: number }, server?: string): Promise<void>
   }
@@ -115,6 +129,7 @@ export type Imperium = {
   fetch<T = unknown>(path: string, init?: FetchInit): Promise<T>
   request(path: string, init?: FetchInit): Promise<FetchResult>
   toast(t: ToastInput | string): void
+  openLink(url: string): Promise<boolean>
   dialog: { confirm(o: ConfirmInput): Promise<boolean>; prompt(o: PromptInput): Promise<string | null> }
   frame: { hide(): void; show(): void }
   theme: { tokens(): Tokens; onChange(fn: (t: Tokens) => void): Off }

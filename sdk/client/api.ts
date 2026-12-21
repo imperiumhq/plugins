@@ -19,6 +19,13 @@ const toBase64 = (b: Uint8Array) => {
   return btoa(out)
 }
 
+const fromBase64 = (s: string) => {
+  const raw = atob(s)
+  const out = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
+  return out
+}
+
 const pick = <T extends object>(o: T, keys: (keyof T)[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Partial<T>
 
 export function build(t: Transport): Imperium {
@@ -69,6 +76,24 @@ export function build(t: Transport): Imperium {
         get: async (id) => t.call('servers.variables.get', { server: await at(id) }),
         set: async (values, id) => t.call('servers.variables.set', { server: await at(id), values }),
       },
+      images: async (id) => t.call('servers.startup.images', { server: await at(id) }),
+      setImage: async (image, id) => t.call('servers.startup.setImage', { server: await at(id), image }),
+      setSoftware: async (installed, id) => t.call('servers.setSoftware', { server: await at(id), software: installed.software, version: installed.version }),
+      backups: {
+        create: async (opts = {}, id) => t.call('servers.backups.create', { server: await at(id), ...opts }),
+        list: async (id) => t.call('servers.backups.list', { server: await at(id) }),
+        get: async (backup, id) => t.call('servers.backups.get', { server: await at(id), backup }),
+        wait: async (backup, timeoutMs = 600_000, id) => {
+          const server = await at(id)
+          const end = Date.now() + timeoutMs
+          for (;;) {
+            const b = await t.call('servers.backups.get', { server, backup })
+            if (b.completedAt || Date.now() + 3000 > end) return { backup: b, finished: !!b.completedAt }
+            await new Promise((r) => setTimeout(r, 3000))
+          }
+        },
+      },
+      databases: async (id) => (await t.call('databases.list', { server: await at(id) })).items,
       reinstall: async (id) => void (await t.call('servers.reinstall', { server: await at(id) })),
       settings: {
         get: async (id) => t.call('server.settings.get', { server: await at(id) }),
@@ -87,6 +112,10 @@ export function build(t: Transport): Imperium {
     files: {
       list: async (path, server) => (await t.call('files.list', { server: await at(server), path })).items,
       read: async (path, server) => (await t.call('files.read', { server: await at(server), path })).content,
+      readBytes: async (path, opts = {}, server) => {
+        const r = await t.call('files.readBytes', { server: await at(server), path, ...opts })
+        return { ...r, data: fromBase64(r.data) }
+      },
       write: async (path, content, server) => void (await t.call('files.write', { server: await at(server), path, content })),
       writeBytes: async (path, data, server) => void (await t.call('files.writeBytes', { server: await at(server), path, data: typeof data === 'string' ? data : toBase64(data) })),
       stat: async (path, server) => t.call('files.stat', { server: await at(server), path }),
@@ -95,9 +124,9 @@ export function build(t: Transport): Imperium {
       rename: async (from, to, server) => void (await t.call('files.rename', { server: await at(server), from, to })),
       copy: async (path, server) => (await t.call('files.copy', { server: await at(server), path })).path,
       delete: async (paths, opts = {}, server) => void (await t.call('files.delete', { server: await at(server), paths: Array.isArray(paths) ? paths : [paths], ...opts })),
-      compress: async (paths, opts = {}, server) => (await t.call('files.compress', { server: await at(server), paths: Array.isArray(paths) ? paths : [paths], ...opts })).path,
-      decompress: async (path, opts = {}, server) => (await t.call('files.decompress', { server: await at(server), path, ...opts })).entries,
-      pull: async (opts, server) => t.call('files.pull', { server: await at(server), ...opts }),
+      compress: async (paths, opts = {}, server) => (await t.call('files.compress', { server: await at(server), paths: Array.isArray(paths) ? paths : [paths], ...opts }, limits.workTimeout)).path,
+      decompress: async (path, opts = {}, server) => (await t.call('files.decompress', { server: await at(server), path, ...opts }, limits.workTimeout)).entries,
+      pull: async (opts, server) => t.call('files.pull', { server: await at(server), ...opts }, limits.workTimeout),
     },
     players: {
       list: async (server) => (await t.call('players.list', { server: await at(server) })).items,
@@ -135,6 +164,7 @@ export function build(t: Transport): Imperium {
       return r.body as T
     },
     toast: (x) => void t.call('toast', typeof x === 'string' ? { text: x } : x).catch(() => {}),
+    openLink: async (url) => (await t.call('link.open', { url }, limits.dialogTimeout)).opened,
     dialog: {
       confirm: (o) => t.call('dialog.confirm', o, limits.dialogTimeout),
       prompt: (o) => t.call('dialog.prompt', o, limits.dialogTimeout),
