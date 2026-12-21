@@ -146,12 +146,16 @@ Admins see this list on install, and again on any update that adds one. The pane
 | `console.read` | Read recent console lines (`console.logs`), and on the server side a live console connection (`c.panel.call('console.socket')`, server only) |
 | `console.write` | Send console commands (`console.send`) |
 | `game.rcon` | Run commands over the game's RCON (`game.rcon`). The panel signs in with the server's RCON password for the plugin, so admins see this as a risky permission |
-| `files.read` | List, read, stat and search server files (`files.list`, `files.read`, `files.stat`, `files.search`) |
-| `files.write` | Write, upload, move and delete server files (`files.write`, `files.writeBytes`, `files.mkdir`, `files.rename`, `files.copy`, `files.delete`, `files.compress`, `files.decompress`, `files.pull`) |
+| `files.read` | List, read, stat and search server files (`files.list`, `files.read`, `files.readBytes`, `files.stat`, `files.search`) |
+| `files.write` | Write, upload, move and delete server files (`files.write`, `files.writeBytes`, `files.mkdir`, `files.rename`, `files.copy`, `files.delete`, `files.compress`, `files.decompress`, `files.pull`, `files.task.*`) |
 | `players.read` | Player list and player details (`players.list`, `players.get`), and on the server side ops and whitelist (`c.panel.call('players.lists')`, server only) |
 | `players.manage` | Player actions such as message, kick, ban and whitelist (`players.action`) |
-| `servers.startup` | Read the startup command and image (`servers.startup.get`), read and change startup variables (`servers.variables.get`, `servers.variables.set`) |
-| `servers.startup.admin` | Together with `servers.startup`, also read and change variables that are hidden or locked for owners. Needs `servers.startup` |
+| `servers.startup` | Read the startup command and image (`servers.startup.get`), read and change startup variables (`servers.variables.get`, `servers.variables.set`), switch between the template's images (`servers.startup.images`, `servers.startup.setImage`) and say what is installed (`servers.setSoftware`) |
+| `servers.startup.admin` | Together with `servers.startup`, also read and change variables that are hidden or locked for owners, and use images that are not on the template's list. Needs `servers.startup` |
+| `servers.backups` | List and make backups within the server's limit (`servers.backups.*`) |
+| `servers.content` | Read the panel's content list once, for games named in `games` (`servers.content.export`) |
+| `databases.read` | List a server's databases without passwords (`databases.list`) |
+| `databases.passwords` | Also read their passwords. Shown to admins as risky. Needs `databases.read` |
 | `servers.reinstall` | Run the install script again (`servers.reinstall`) |
 | `users.read` | List panel users (`users.list`). Only works for admins. Needed for `user.created` |
 | `nodes.read` | List nodes (`nodes.list`). Only works for admins |
@@ -175,11 +179,18 @@ Up to 50 settings. Each has a `key` (starts with a lowercase letter, then letter
 | `select` | `options` (1 to 100 `{ value, label }`), `default` | One of the option values |
 | `color` | `default` | A colour like `#2563ff` |
 | `secret` | none, and no `default` | Text up to 4096 characters, sealed, only readable by server code |
+| `host` | `for`, and no `default` | A host or `https` address an admin allows this plugin to reach |
 
 Every setting may also have `scope`: `panel` (the default) or `server`. A `panel` setting has one value for the whole panel and only admins edit it. A `server` setting has one value per server, and the server's owner or an admin edits it on that server. Server code reads them with `ctx.server.settings`, the client with `imperium.server.settings`. A secret with `scope: "server"` is sealed per server, and the client only ever sees `{ set: true }` or `{ set: false }`.
 
 ```json
 { "key": "licenseKey", "type": "secret", "label": "Keymaster licence key", "scope": "server" }
+```
+
+A `host` setting lets an admin add a host you cannot know in advance, such as where they keep their own map model. It takes a host like `maps.example.com` or an `https` address on it, and adds that exact host, without its subdomains, to your plugin's own list. `for` says which list: `network` for `ctx.fetch` and `files.pull`, `images` for pictures, or both. Leave `for` out for `network`. Only `https` on the normal port works, the host must be public, and it stops working as soon as the admin clears the field. Your code reads the text the admin typed with `ctx.settings`. Host settings cannot have `scope: "server"`.
+
+```json
+{ "key": "modelUrl", "type": "host", "label": "Your own map model", "for": ["network"] }
 ```
 
 ## Server scope
