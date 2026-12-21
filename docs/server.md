@@ -279,6 +279,15 @@ const lists = await c.panel.call('players.lists', { server: 'smp00001' })
 | `users.list` | `users.read` |
 | `nodes.list` | `nodes.read` |
 
+### Capabilities
+
+```ts
+const caps = await ctx.panel.capabilities()
+if (caps.methods.includes('files.pull')) { }
+```
+
+`capabilities()` needs no permission and returns `{ protocol, permissions, trusted, games, match, methods, background }`. `methods` lists the panel calls this plugin may make from where it is running: it follows the granted permissions, leaves out `files.pull` without `network`, and leaves out `console.socket` in jobs and events. Check it instead of trying a call and reading the error code.
+
 ### Files
 
 ```ts
@@ -294,6 +303,7 @@ await c.panel.files.writeBytes('rust0001', 'maps/custom.map', bytes)
 const got = await c.panel.files.pull('rust0001', 'https://umod.org/plugins/Kits.cs', { dir: 'oxide/plugins', sha256: '...' })
 ```
 
+- `list` returns `{ directory, items }` and `stat` returns one entry, both in this shape: `{ name, path, directory, size, modified, mode }`. `modified` is an ISO time or `null`, `mode` is octal text like `644` or `null`.
 - `stat` returns `null` for a missing path.
 - `delete` moves files to the server's trash unless you pass `{ trash: false }`.
 - `writeBytes` takes a `Uint8Array` up to 16 MB.

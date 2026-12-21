@@ -49,7 +49,31 @@ imperium-plugin pack . -o dist/notes.imp
 imperium-plugin pack . --reproducible
 ```
 
-`pack` validates the folder, then zips it. It skips `node_modules`, `.git`, `.DS_Store`, `Thumbs.db`, other `.imp` and `.imp.sig` files and `.pem` keys, and refuses symlinks. Entries are always sorted by path.
+`pack` validates the folder, then zips it. It refuses symlinks, and entries are always sorted by path. `validate` on a folder looks at the same files `pack` would ship.
+
+### What gets packed
+
+By default `pack` ships what a panel needs and skips the rest:
+
+| Skipped by default | |
+|---|---|
+| Dotfiles and dot folders | `.git`, `.github`, `.env`, `.vscode` and so on |
+| Source and tests | `src/`, `test/`, `tests/`, `__tests__/`, `fixtures/`, `coverage/`, `*.test.*`, `*.spec.*` |
+| Tooling | `node_modules/`, `package.json`, lockfiles, `tsconfig*.json`, `*.tsbuildinfo`, `vite.config.*`, `*.map` |
+| Keys and packages | `*.pem`, `*.key`, `*.imp`, `*.imp.sig`. These are never packed, whatever `.impignore` says |
+
+Everything else is packed, so built bundles, `imperium.json`, images, fonts, `README.md` and `LICENSE` go in. Files the manifest points at (`client`, `server`, `icon`, `css`, `logo`, `fonts`) are always packed, even inside a skipped folder.
+
+To change this, add a `.impignore` file next to `imperium.json`. One pattern per line, `#` for comments:
+
+```
+docs/
+**/*.md
+!README.md
+!src/
+```
+
+A pattern without `/` matches a name at any depth, one with `/` is matched from the package root, and a trailing `/` matches only folders. `*` matches within a folder name, `**` across folders. Start a line with `!` to pack something an earlier line or the defaults skip. The last matching line wins.
 
 With `--reproducible`, every entry also gets the same timestamp (1980-01-01) and the same mode (`0644`), so the same source always gives the same bytes and the same SHA-256, on any machine. The registry packs this way, so use it whenever you want your hash to match the one the registry builds. Without it, files keep their real modified time and mode.
 
@@ -98,7 +122,17 @@ imperium-plugin sign acme.player-notes-1.2.0.imp --key acme.pem --key-id acme-1
 imperium-plugin verify acme.player-notes-1.2.0.imp MCowBQYDK2VwAyEA...
 ```
 
-`pack . --key acme.pem --key-id acme-1` packs and signs in one step. A stock panel shows a package signed with an unknown key as invalid and refuses it, so do not ship your own `.imp.sig` to users. Ship the package alone, or the registry's signature.
+`pack . --key acme.pem --key-id acme-1` packs and signs in one step. `sign` and `pack` take `--source https://github.com/owner/repo` to name the source repo in the signature; it becomes part of the signed text as a last line `source <url>`.
+
+### First-party packages
+
+Ids starting with `imperium.` are for official packages. The CLI keeps the panel's rule in one place:
+
+- `validate` and `pack` refuse such an id unless you pass `--first-party`.
+- `sign`, and `pack` with a key, refuse it unless `--source` is a repo under `https://github.com/imperiumhq/`.
+- `verify` reports a signature on such a package as not valid unless its `source` is under `https://github.com/imperiumhq/`.
+
+Panels apply the same rule on install with the Imperium registry's keys, so a first-party id never installs from a sideloaded or self-signed package. A stock panel shows a package signed with an unknown key as invalid and refuses it, so do not ship your own `.imp.sig` to users. Ship the package alone, or the registry's signature.
 
 ## Installing, and the "unverified" note
 

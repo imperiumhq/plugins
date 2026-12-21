@@ -263,6 +263,15 @@ const where = await imperium.nav.current()
 
 `current()` returns `{ area, page, server }`, where `area` can also be `home`.
 
+## Capabilities
+
+```ts
+const caps = await imperium.capabilities()
+if (caps.methods.includes('files.pull')) { }
+```
+
+`capabilities()` needs no permission. It returns `{ protocol, permissions, trusted, games, match, methods }`, where `methods` lists every SDK method this plugin's permissions allow. Area permissions still apply to `sidebar.add`, `pages.add` and the other `ui` calls. Check it instead of trying a call and reading the error code.
+
 ## Servers
 
 Needs `servers.read`. Power needs `servers.power`.
@@ -345,7 +354,7 @@ const text = await imperium.files.read('server.properties')
 await imperium.files.write('motd.txt', 'Welcome back')
 ```
 
-`list` and `read` need `files.read`. `write` needs `files.write`. Entries have `name`, `directory`, `size` and `modified`.
+`list` and `read` need `files.read`. `write` needs `files.write`. Entries have `name`, `path`, `directory`, `size`, `modified` and `mode`.
 
 ```ts
 const info = await imperium.files.stat('oxide/plugins/Kits.cs')
@@ -360,7 +369,7 @@ await imperium.files.writeBytes('maps/custom.map', bytes)
 const got = await imperium.files.pull({ url: 'https://umod.org/plugins/Kits.cs', dir: 'oxide/plugins', sha256: '...' })
 ```
 
-`stat` and `search` need `files.read`, the rest `files.write`. `stat` returns `null` for a missing path. `delete` moves files to the trash unless you pass `{ trash: false }`. `writeBytes` takes a `Uint8Array` or base64 text, up to 16 MB. `pull` also needs `network`: the URL must be `https` and its host must be in your manifest's `network` list. Pass a `sha256` or `sha512` hex digest when you can.
+`list` returns entries shaped `{ name, path, directory, size, modified, mode }`, with `modified` an ISO time or `null` and `mode` octal text like `644`. `stat` returns one entry in the same shape. `stat` and `search` need `files.read`, the rest `files.write`. `stat` returns `null` for a missing path. `delete` moves files to the trash unless you pass `{ trash: false }`. `writeBytes` takes a `Uint8Array` or base64 text, up to 16 MB. `pull` also needs `network`: the URL must be `https` and its host must be in your manifest's `network` list. Pass a `sha256` or `sha512` hex digest when you can.
 
 ## Players
 
