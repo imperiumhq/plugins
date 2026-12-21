@@ -46,6 +46,22 @@ Client calls (`imperium.*`) and server calls made while handling a route run as 
 
 Jobs, events and `start` have no user. They run as the plugin, with only its granted permissions, using the access of the admin who turned it on. Only plugins granted `jobs` or `events` can make calls outside a route.
 
+## Background calls
+
+Jobs, events and `start` run as the plugin's own identity, not as the admin who turned it on. That identity holds only the permissions the admin granted and only reaches servers in the plugin's scope. It is checked twice: once by the plugin layer before the call and again by the panel route, which treats it like an API key limited to those permissions. Its actions show in the activity log with the plugin's id as the actor.
+
+## Server scope
+
+A plugin with `games` or `match` only applies to matching servers. The panel enforces this on the server side for panel calls, per-server data and events, not only by hiding UI. A call for a server outside the scope fails with `plugin_scope`.
+
+## Files from the internet
+
+`files.pull` only accepts `https` URLs whose host is in the manifest's `network` list, and the panel checks this and that the host is public before the node gets the URL. Pass a `sha256` or `sha512` digest for anything you run, so a changed download is refused. `files.writeBytes` is capped at 16 MB per call.
+
+## Startup variables
+
+`servers.startup` can only change variables the owner could change. Hidden or locked variables need `servers.startup.admin`, which admins see as its own risky permission on install. Variable values are never written to the audit log, only their names.
+
 ## Routes and assets
 
 - Plugin routes only answer signed-in users. Cookies and `authorization` headers never reach the plugin, and `set-cookie` from the plugin is dropped.
