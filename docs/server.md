@@ -309,10 +309,13 @@ const { output } = await c.panel.game.rcon('rust0001', { command: 'status' })
 | `servers.power` | `servers.power` |
 | `console.logs`, `console.socket` | `console.read` |
 | `console.send` | `console.write` |
-| `files.list`, `files.read`, `files.stat`, `files.search` | `files.read` |
-| `files.write`, `files.writeBytes`, `files.mkdir`, `files.rename`, `files.copy`, `files.delete`, `files.compress`, `files.decompress`, `files.pull` | `files.write` |
+| `files.list`, `files.read`, `files.readBytes`, `files.stat`, `files.search` | `files.read` |
+| `files.write`, `files.writeBytes`, `files.mkdir`, `files.rename`, `files.copy`, `files.delete`, `files.compress`, `files.decompress`, `files.pull`, `files.task.start`, `files.task.get`, `files.task.wait` | `files.write` |
 | `files.pull` | also `network` |
-| `servers.startup.get`, `servers.variables.get`, `servers.variables.set` | `servers.startup` |
+| `servers.startup.get`, `servers.variables.get`, `servers.variables.set`, `servers.startup.images`, `servers.startup.setImage`, `servers.setSoftware` | `servers.startup` |
+| `servers.backups.create`, `servers.backups.list`, `servers.backups.get`, `servers.backups.wait` | `servers.backups` |
+| `servers.content.export` | `servers.content` |
+| `databases.list` | `databases.read`, and `databases.passwords` for passwords |
 | `servers.reinstall` | `servers.reinstall` |
 | `servers.waitFor` | `servers.read` |
 | `players.list`, `players.get`, `players.lists` | `players.read` |
@@ -343,15 +346,37 @@ await c.panel.files.compress('rust0001', ['oxide'], { format: 'tar.gz' })
 await c.panel.files.decompress('rust0001', 'oxide/pack.zip')
 const hits = await c.panel.files.search('rust0001', 'Kits', { dir: 'oxide' })
 await c.panel.files.writeBytes('rust0001', 'maps/custom.map', bytes)
-const got = await c.panel.files.pull('rust0001', 'https://umod.org/plugins/Kits.cs', { dir: 'oxide/plugins', sha256: '...' })
+const got = await c.panel.files.pull('rust0001', { url: 'https://umod.org/plugins/Kits.cs', dir: 'oxide/plugins', sha256: '...' })
 ```
 
 - `list` returns `{ directory, items }` and `stat` returns one entry, both in this shape: `{ name, path, directory, size, modified, mode }`. `modified` is an ISO time or `null`, `mode` is octal text like `644` or `null`.
 - `stat` returns `null` for a missing path.
 - `delete` moves files to the server's trash unless you pass `{ trash: false }`.
-- `writeBytes` takes a `Uint8Array` up to 16 MB.
-- `pull` downloads a file on the node. The URL must be `https` without a user name or password, and its host must be in your manifest's `network` list. The panel checks this before the node sees the URL. Pass `sha256` or `sha512` as hex to have the node check the file; `verified` tells you whether it did.
+- `delete` works through the paths folder by folder. If a later folder fails, the error is `partly_deleted` and says what was removed and what was not tried.
+- `readBytes(server, path, { offset, length })` returns `{ data, offset, length, size, end }` with `data` as a `Uint8Array`, at most 4 MB a read. Read a bigger file in parts until `end` is `true`.
+- `writeBytes` takes a `Uint8Array`. One message to the panel is at most 8 MB, which leaves room for about 5.5 MB of data. Use `pull` for more.
+- `pull` downloads a file on the node. The URL must be `https` without a user name or password, and its host must be in your manifest's `network` list. The panel checks this before the node sees the URL. Pass `sha256` or `sha512` as hex to have the node check the file. A file that does not match is deleted and the call fails. `verified` is `true` only when a digest was checked.
 - `pull` follows up to 5 redirects on the panel first. Every hop must be `https`, public and in your `network` list, with one exception: once `github.com` or `api.github.com` is allowed, their download hosts (`objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `codeload.github.com`) are allowed after them. The node gets the final address and your digest. The result is `{ path, bytes, verified, url, redirects }`, where `url` is the address the node downloaded.
+
+### File tasks
+
+```ts
+const t = await c.panel.files.tasks.start('rust0001', { kind: 'pull', url: 'https://cdn.example.net/map.zip', dir: 'maps' })
+const now = await c.panel.files.tasks.get('rust0001', t.id)
+const end = await c.panel.files.tasks.wait('rust0001', t.id, 240_000)
+```
+
+`pull`, `compress` and `decompress` wait for the node for up to an hour. A route has 30 seconds and a job 5 minutes, so for big files start the work as a task, keep its `id`, and ask again from a later request or job. `kind` is `pull`, `compress` or `decompress`, with the same options as the plain call. A task is `{ id, kind, state, result, error }`, and `state` is `running`, `done` or `failed`. Work that is over at once comes back `done` with an empty `id`. The node keeps a finished task for an hour and forgets them all when it restarts. One server can have 8 tasks running.
+
+### Backups
+
+```ts
+const b = await c.panel.servers.backups.create('rust0001', { name: 'Before the wipe', ignored: ['logs'] })
+const { backup, finished } = await c.panel.servers.backups.wait('rust0001', b.id, 240_000)
+const all = await c.panel.servers.backups.list('rust0001')
+```
+
+These need `servers.backups` and use the panel's own backups, so they show on the Backups page and count towards the server's limit. `create` answers within a few seconds, often while the backup is still being made. A backup is `{ id, name, bytes, ok, locked, error, createdAt, completedAt }`: `ok` is `null` while it runs, then `true` or `false`. `wait` returns `{ backup, finished }` and waits 10 minutes unless you pass another time, up to an hour. The `backup.finished` event fires too. A full server answers 409. Plugins cannot restore, delete or download backups.
 
 ### Startup and reinstall
 
@@ -367,6 +392,34 @@ const r = await c.panel.servers.waitFor('rust0001', 'running', 120_000)
 
 `variables.set` can only change variables the owner may edit. Variables that are hidden or locked for owners need `servers.startup.admin` too, and even then only work in jobs, events and `start`, or in a route for an admin. `waitFor` waits for `running`, `offline`, `starting`, `stopping` or `installed`, for up to 5 minutes, and returns `{ state, reached }`. It stops early if an install fails.
 
+### Images and software
+
+```ts
+const { image, images, listed } = await c.panel.servers.startup.images('smp00001')
+await c.panel.servers.startup.setImage('smp00001', 'Java 21')
+await c.panel.servers.setSoftware('smp00001', { software: 'paper', version: '1.21.4' })
+```
+
+`images` lists what the server's template offers, for example one image per Java version, and `listed` says whether the current one is on that list. `setImage` takes an image or its label, and the server uses it from its next start. An image outside the list needs `servers.startup.admin`, and an admin when a person is using the plugin.
+
+`setSoftware` tells the panel what your plugin installed, so the server card and the version show it. It only changes what is shown. It fails with `wrong_game` when the name would make the panel treat the server as another game. All of these need `servers.startup`, and the person needs to be allowed to change startup settings.
+
+### Databases
+
+```ts
+const { items } = await c.panel.databases.list('fivem001')
+```
+
+`items` holds `{ id, name, username, host, port, password }`. This needs `databases.read`. `password` is `null` unless your plugin also has `databases.passwords` and the person may see database passwords on that server. Never log it or send it to the browser when it is not needed there.
+
+### Taking over the content list
+
+```ts
+const { items, closesAt } = await c.panel.servers.content.export('rust0001')
+```
+
+The panel keeps a list of the plugins, mods and resources it installed. A plugin that takes this over for its game can read that list once per server, with `servers.content`. The manifest must name the game in `games`; `match` alone is not enough. Items hold `id`, `kind`, `source`, `projectId`, `versionId`, `versionName`, `name`, `path`, `world`, `enabled`, `sort`, `sha512`, `files`, `dependsOn` and `installedAt`. The first read starts one hour in which you can read again, in case your import fails halfway. After that it fails with `already_exported`. The panel's own list is not changed.
+
 ### Game query and RCON
 
 ```ts
@@ -376,7 +429,7 @@ const r = await ctx.panel.game.rcon('rust0001', { command: 'say Wipe in 10 minut
 
 `game.query` asks the node to query the game, as the panel's own status card does. `protocol` is `minecraft`, `bedrock`, `source`, `cfx` or `tcp`, and `port` must be one of the server's own ports.
 
-`game.rcon` needs `game.rcon` and an `rcon` profile in the manifest. The panel reads the port and password from the server's startup variables, signs in, runs one command and returns `{ output, truncated, protocol }`. Your plugin never sees the password. The panel only connects to the server's own ports, and the caller also needs the `console.send` server permission. Supported protocols are `source`, `webrcon` (Rust), `telnet` (7 Days to Die, Unturned) and `battleye` (DayZ, Arma). It allows 5 seconds to connect, 10 in all, 1000 characters per command and 64 KB of output, at most 120 commands a minute per server and 8 at once per plugin. Every command is written to the server's activity log. Games that keep the RCON password in a config file rather than a variable are not supported yet.
+`game.rcon` needs `game.rcon` and an `rcon` profile in the manifest. The panel reads the port and password from the server's startup variables, signs in, runs one command and returns `{ output, truncated, protocol }`. Your plugin never sees the password. The panel only connects to the server's own ports, and the caller also needs the `console.send` server permission, except inside a [player provider](#player-providers). Supported protocols are `source`, `webrcon` (Rust), `telnet` (7 Days to Die, Unturned) and `battleye` (DayZ, Arma). It allows 5 seconds to connect, 10 in all, 1000 characters per command and 64 KB of output, at most 120 commands a minute per server and 8 at once per plugin. Every command is written to the server's activity log. Games that keep the RCON password in a config file rather than a variable are not supported yet.
 
 ### Who the call runs as
 
@@ -425,9 +478,29 @@ definePlugin({
 
 - `list` returns up to 1000 players: `{ name, id?, ping?, time?, x?, y?, z?, world?, identifiers? }`. `x` and `z` put them on the live map.
 - `action` gets `{ action, player, reason?, text?, duration? }`, where `player` is `{ name, gameId, identifiers }`. Only actions you list in `actions` come to you; the rest use the panel's built-in commands. Return `{ command }` to record what ran.
+- An input has `key`, `label`, `type`, and optionally `required`, `placeholder`, `min` and `max` for numbers, and `options` for a select. One action can have 8.
+- Types are `text`, `number`, `toggle`, `select`, `player` and `destination`. They arrive in `input.inputs`. A `player` is `{ name, gameId, identifiers }`, and a `destination` is `{ x, y?, z }` or `{ player }`.
+- `input.target` holds the destination picked in the panel's own teleport dialog, in the same shape, with or without inputs. `duration` is in minutes.
+- Action names must be ones the panel knows, such as `kick`, `ban`, `message`, `teleport`, `freeze` or `revive`.
 - The panel still writes the action, ban and warning to its own history, so bans and notes work as usual.
 - Calls run as the person using the page, with 10 seconds each. If `list` fails, the panel falls back to its own query.
 - Your own `players.*` calls inside the provider skip the provider, so they reach the panel's built-in data.
+
+An action can ask for typed inputs. The panel shows the fields, checks them and hands you clean values:
+
+```ts
+actions: ['kick', {
+  id: 'teleport',
+  inputs: [
+    { key: 'to', label: 'Destination', type: 'destination', required: true },
+    { key: 'freeze', label: 'Freeze them there', type: 'toggle' },
+  ],
+}],
+```
+
+Inside a provider, `console.send` and `game.rcon` need the player permission that matches what the person is doing, not `console.send`. Reading the list needs `players.read`, a kick needs `players.kick`, a teleport needs `map.teleport`, and so on. This way a moderator without console access can still use the Players page. It holds only for the server the call is about and only until your handler returns, and your plugin still needs `console.write` or `game.rcon`. Everywhere else both keep asking for `console.send`, because there the command could be anything. Build commands from the checked input only, and never pass a person's text on as a command of its own.
+
+For FiveM, send `identifiers.license`. The panel then keys players by their licence instead of their name, so two people with one name stay apart and a new name keeps its history. An older row under the name moves over when a licence, Discord, Steam or Cfx id proves it is the same person, or when the row has no ids at all and no notes, bans or actions. In every other case it stays as it is.
 
 ## Logging
 
