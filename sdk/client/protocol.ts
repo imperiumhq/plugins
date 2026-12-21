@@ -188,10 +188,11 @@ export type Kind = 'sidebar' | 'page' | 'widget' | 'action' | 'palette' | 'setti
 
 export type ServerInfo = ServerRef & { software: string; version: string; power: 'running' | 'starting' | 'stopping' | 'offline'; status: string; players: number; slots: number; address: string; node: string }
 export type ConsoleLine = { t: number; text: string; level: 'INFO' | 'WARN' | 'ERROR' | 'CMD' }
-export type FileEntry = { name: string; directory: boolean; size: number; modified: string } & Record<string, unknown>
+export type FileEntry = { name: string; path: string; directory: boolean; size: number; modified: string | null; mode: string | null }
 export type PlayerInfo = { id: string; gameId: string | null; name: string; online: boolean; ping: number | null } & Record<string, unknown>
 export type PlayerAction = 'kick' | 'ban' | 'unban' | 'warn' | 'op' | 'deop' | 'whitelist' | 'unwhitelist' | 'message' | 'teleport' | (string & {})
-export type FileStat = { name: string; path: string; directory: boolean; size: number; modified: string | null; mode: string | null; mime: string | null } & Record<string, unknown>
+export type FileStat = FileEntry
+export type ClientCapabilities = { protocol: number; permissions: Permission[]; trusted: boolean; games: string[] | null; match: Record<string, string> | null; methods: string[] }
 export type ArchiveFormat = 'zip' | 'tar' | 'tar.gz' | 'tar.zst' | 'tar.xz' | 'tar.bz2'
 export type Variable = { env: string; name: string; description: string; value: string; default: string; rules: string; required: boolean; editable: boolean; viewable?: boolean }
 export type StartupInfo = { startup: string; templateStartup: string; image: string; images: { label: string; image: string }[]; memoryMiB: number; variables: Variable[] }
@@ -227,6 +228,7 @@ export type RpcMethods = {
   'servers.variables.set': { params: { server: string; values: VariableValues }; result: Variable[] }
   'servers.reinstall': { params: { server: string }; result: { status: 'installing' } }
   'server.scope': { params: { server: string }; result: { server: string; game: string; inScope: boolean } }
+  'plugin.capabilities': { params: Record<string, never>; result: ClientCapabilities }
   'server.settings.get': { params: { server: string }; result: Record<string, string | number | boolean | null> }
   'server.settings.set': { params: { server: string; values: Record<string, unknown> }; result: Record<string, string | number | boolean | null> }
   'players.list': { params: { server: string }; result: { items: PlayerInfo[]; reachable: boolean } }
@@ -268,6 +270,7 @@ export const rpcPermission: Record<RpcMethod, Permission | null> = {
   'servers.variables.set': 'servers.startup',
   'servers.reinstall': 'servers.reinstall',
   'server.scope': null,
+  'plugin.capabilities': null,
   'server.settings.get': null,
   'server.settings.set': null,
   'players.list': 'players.read',
@@ -415,3 +418,9 @@ const idRe = /^[a-z0-9-]{1,48}$/
 export const validLocalId = (v: unknown): v is string => typeof v === 'string' && idRe.test(v)
 const pluginIdRe = /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/
 export const validPluginId = (v: unknown): v is string => typeof v === 'string' && v.length <= 128 && pluginIdRe.test(v)
+
+export function clientCapabilities(info: Pick<PluginInfo, 'permissions' | 'trusted' | 'games' | 'match'>): ClientCapabilities {
+  const ok = (p: Permission | null | undefined) => !p || info.permissions.includes(p)
+  const methods = [...rpcMethods.filter((m) => ok(rpcPermission[m])), ...localMethods.filter((m) => ok(localPermission[m]))]
+  return { protocol: PROTOCOL, permissions: [...info.permissions], trusted: info.trusted, games: info.games ?? null, match: info.match ?? null, methods }
+}

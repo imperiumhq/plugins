@@ -48,6 +48,7 @@ export function build(t: Transport): Imperium {
     palette: {
       add: (p) => t.register('palette', 'palette.add', { ...pick(p, ['id', 'label', 'hint', 'icon']), run: t.fn(p.run) }),
     },
+    capabilities: () => t.call('plugin.capabilities', {}),
     settings: {
       section: (s) => t.register('settings', 'settings.section', pick(s, ['id', 'area', 'title', 'icon', 'before', 'after']), s.render),
       values: () => t.call('settings.get', {}),

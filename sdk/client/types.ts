@@ -8,6 +8,7 @@ import type {
   FetchInit,
   FetchResult,
   FileEntry,
+  ClientCapabilities,
   FileStat,
   PanelEvent,
   PlayerAction,
@@ -47,6 +48,7 @@ export type VueBridge = {
 
 export type Imperium = {
   readonly plugin: { id: string; name: string; version: string; trusted: boolean }
+  capabilities(): Promise<ClientCapabilities>
   sidebar: { add(item: SidebarItem): Off }
   pages: { add(page: PageOptions): Off }
   widgets: { add(widget: WidgetOptions): Off }
