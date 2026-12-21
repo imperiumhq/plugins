@@ -193,6 +193,7 @@ export function sandbox(boot: Boot): Imperium {
       return () => tokenFns.delete(f)
     },
     server: () => init?.context?.server?.id ?? null,
+    visible: (visible) => post({ imp: PROTOCOL, t: 'visible', visible }),
   })
 }
 

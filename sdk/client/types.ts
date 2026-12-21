@@ -4,6 +4,7 @@ import type {
   ArchiveFormat,
   Area,
   ConfirmInput,
+  PromptInput,
   ConsoleLine,
   FetchInit,
   FetchResult,
@@ -114,7 +115,8 @@ export type Imperium = {
   fetch<T = unknown>(path: string, init?: FetchInit): Promise<T>
   request(path: string, init?: FetchInit): Promise<FetchResult>
   toast(t: ToastInput | string): void
-  dialog: { confirm(o: ConfirmInput): Promise<boolean> }
+  dialog: { confirm(o: ConfirmInput): Promise<boolean>; prompt(o: PromptInput): Promise<string | null> }
+  frame: { hide(): void; show(): void }
   theme: { tokens(): Tokens; onChange(fn: (t: Tokens) => void): Off }
   rpc<M extends RpcMethod>(method: M, params: RpcMethods[M]['params']): Promise<RpcMethods[M]['result']>
   vue?: VueBridge
