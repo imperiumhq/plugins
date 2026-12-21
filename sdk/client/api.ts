@@ -112,6 +112,14 @@ export function build(t: Transport): Imperium {
       delete: async (key) => void (await t.call('storage.delete', { key })),
       list: (prefix) => t.call('storage.list', { prefix }),
     },
+    images: {
+      url: async (src) => {
+        const [u] = (await t.call('images.sign', { urls: [src] })).urls
+        if (!u) throw new Error(`${src} is not an https address on this plugin's images list.`)
+        return u
+      },
+      urls: async (list) => (list.length ? (await t.call('images.sign', { urls: list })).urls : []),
+    },
     request,
     fetch: async <T,>(path: string, init?: Parameters<Imperium['fetch']>[1]) => {
       const r = await request(path, init)

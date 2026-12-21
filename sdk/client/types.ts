@@ -103,6 +103,7 @@ export type Imperium = {
     delete(key: string): Promise<void>
     list(prefix?: string): Promise<{ key: string; value: unknown }[]>
   }
+  images: { url(src: string): Promise<string>; urls(list: string[]): Promise<(string | null)[]> }
   fetch<T = unknown>(path: string, init?: FetchInit): Promise<T>
   request(path: string, init?: FetchInit): Promise<FetchResult>
   toast(t: ToastInput | string): void
