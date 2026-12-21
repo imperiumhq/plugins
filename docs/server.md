@@ -226,7 +226,11 @@ Needs `jobs`.
 jobs: [{ id: 'sync', every: '15m', run: async (ctx) => { } }]
 ```
 
-`id` is lowercase letters, digits, `_` and `-`, up to 40 characters. `every` is a number and a unit: `s`, `m`, `h` or `d`, from `1m` to `30d`. The first run is one interval after the plugin first starts. The panel checks for due jobs about once a minute, so timing is to the minute. A run may take up to 5 minutes. The last error is kept and shown to admins.
+```ts
+jobs: [{ id: 'wipe', cron: '0 18 * * 4', timezone: 'Europe/Berlin', run: async (ctx) => { } }]
+```
+
+`id` is lowercase letters, digits, `_` and `-`, up to 40 characters. Give each job either `every` or `cron`, not both. `every` is a number and a unit: `s`, `m`, `h` or `d`, from `1m` to `30d`; the first run is one interval after the plugin first starts. `cron` is the usual 5 parts (minute, hour, day of month, month, day of week) or `@hourly`, `@daily`, `@weekly`, `@monthly` or `@yearly`, and runs in `timezone`, an IANA name, or UTC without one. A plugin with an invalid schedule does not start. The panel checks for due jobs about once a minute, so timing is to the minute. A run may take up to 5 minutes. The last error is kept and shown to admins.
 
 ## Events
 
@@ -236,10 +240,12 @@ Needs `events`, plus the read permission for that event.
 |---|---|---|---|
 | `server.started` | `servers.read` | Someone starts a server from the panel and the node accepts it. A restart sends neither this nor `server.stopped` | `{ server, uuid, name, at }` |
 | `server.stopped` | `servers.read` | Someone stops or kills a server from the panel | `{ server, uuid, name, signal, at }` where `signal` is `stop` or `kill` |
+| `server.installed` | `servers.read` | The node reports an install or reinstall finished or failed | `{ server, uuid, name, ok, reinstall, error, at }` |
+| `server.crashed` | `servers.read` | The node reports a new crash | `{ server, uuid, name, report, file, reason, exitCode, oomKilled, at }` where `report` is the crash report id |
 | `backup.finished` | `servers.read` | A node reports a backup finished or failed | `{ server, uuid, name, backup, backupName, ok, bytes, error, at }` |
 | `user.created` | `users.read` | A user registers, signs up with Discord, GitHub or Google, or an admin creates one | `{ user, username, at }` |
 
-`server` is the server's short id, the one used in panel URLs and in panel calls. `at` is an ISO time. Handlers have 30 seconds. Events are delivered once, while your plugin is running, and are not replayed.
+`server` is the server's short id, the one used in panel URLs and in panel calls. `at` is an ISO time. Handlers have 30 seconds. Events are delivered once, while your plugin is running, and are not replayed. Server events only reach plugins whose `games` and `match` fit that server.
 
 ## Panel calls
 

@@ -155,7 +155,7 @@ Admins see this list on install, and again on any update that adds one. The pane
 | `storage` | Its own key-value store and its own database schema |
 | `routes` | Its own HTTP routes under `/api/plugins/<id>/` |
 | `jobs` | Scheduled jobs |
-| `events` | Panel events: `server.started`, `server.stopped`, `backup.finished`, `user.created` |
+| `events` | Panel events: `server.started`, `server.stopped`, `server.installed`, `server.crashed`, `backup.finished`, `user.created` |
 | `network` | Outbound HTTP from server code to the domains in `network` |
 
 The panel's own permissions still apply underneath. A plugin with `console.write` used by someone who cannot use that server's console gets refused, exactly like the person would be.
