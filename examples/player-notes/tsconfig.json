@@ -9,9 +9,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
-      "@imperium/sdk": ["../../sdk/client/index.ts"],
-      "@imperium/sdk/ui": ["../../sdk/ui/index.ts"],
-      "@imperium/sdk/server": ["../../sdk/server/index.ts"]
+      "@imperiumpanel/sdk": ["../../sdk/client/index.ts"],
+      "@imperiumpanel/sdk/ui": ["../../sdk/ui/index.ts"],
+      "@imperiumpanel/sdk/server": ["../../sdk/server/index.ts"]
     }
   },
   "include": ["src"]

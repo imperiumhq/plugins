@@ -28,7 +28,7 @@ Everything here needs the matching permission in your manifest. If a permission 
 `src/server.ts`:
 
 ```ts
-import { definePlugin } from '@imperium/sdk/server'
+import { definePlugin } from '@imperiumpanel/sdk/server'
 
 export default definePlugin({
   migrations: [

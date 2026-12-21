@@ -1,4 +1,4 @@
-import { definePlugin } from '@imperium/sdk/server'
+import { definePlugin } from '@imperiumpanel/sdk/server'
 
 type Note = { id: number; server: string; player: string; body: string; author: string; at: string }
 

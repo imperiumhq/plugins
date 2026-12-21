@@ -3,7 +3,7 @@
 The SDK, command line tool, starter and examples for building plugins and themes for [Imperium](https://imperiumpanel.com), the open-source game server panel.
 
 ```ts
-import { imperium } from '@imperium/sdk'
+import { imperium } from '@imperiumpanel/sdk'
 
 imperium.sidebar.add({ id: 'notes', label: 'Notes', icon: 'note', area: 'server', after: 'Players', page: 'notes' })
 ```
@@ -14,7 +14,7 @@ Plugins add pages, sidebar items, overview cards, player actions, palette comman
 
 | Folder | What it is |
 |---|---|
-| [sdk](sdk) | `@imperium/sdk`: the browser API, the UI kit, the server API, the manifest types and signatures |
+| [sdk](sdk) | `@imperiumpanel/sdk`: the browser API, the UI kit, the server API, the manifest types and signatures |
 | [cli](cli) | `imperium-plugin`: validate, pack, sign and verify packages |
 | [create](create) | A starter that scaffolds a new plugin or theme |
 | [examples](examples) | Player notes (a plugin with a backend) and Midnight (a theme) |

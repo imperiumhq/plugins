@@ -3,7 +3,7 @@
 Everything a plugin does in the browser goes through one object:
 
 ```ts
-import { imperium } from '@imperium/sdk'
+import { imperium } from '@imperiumpanel/sdk'
 ```
 
 Your `client` file (the one `imperium.json` points at) runs when the panel loads. It registers things: sidebar items, pages, widgets and so on. The panel shows them where they belong and calls your code back when it needs to draw them.
@@ -569,7 +569,7 @@ The root also has `data-mode="light"` or `data-mode="dark"`. See [ui.md](ui.md) 
 Only for trusted plugins. In a sandbox `imperium.vue` is `undefined`.
 
 ```ts
-import { imperium } from '@imperium/sdk'
+import { imperium } from '@imperiumpanel/sdk'
 
 const vue = imperium.vue
 if (vue) {
@@ -604,7 +604,7 @@ In a sandbox the panel watches your frame's content and sets the frame's height 
 Calls reject with an error that has a `code` and a plain message. In a sandbox it is a `CallError`. In a trusted plugin it is the panel's own error with the same `code`, so check the code rather than the class:
 
 ```ts
-import { imperium, type CallError } from '@imperium/sdk'
+import { imperium, type CallError } from '@imperiumpanel/sdk'
 
 try {
   await imperium.console.send('stop')

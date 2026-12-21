@@ -1,5 +1,5 @@
-import { imperium, type RenderContext } from '@imperium/sdk'
-import { h } from '@imperium/sdk/ui'
+import { imperium, type RenderContext } from '@imperiumpanel/sdk'
+import { h } from '@imperiumpanel/sdk/ui'
 
 type Note = { id: number; server: string; player: string; body: string; author: string; at: string }
 

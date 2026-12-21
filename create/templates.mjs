@@ -29,7 +29,7 @@ export function plugin({ id, name, slug, author }) {
         validate: 'imperium-plugin validate .',
         pack: 'bun run build && imperium-plugin pack .',
       },
-      devDependencies: { '@imperium/sdk': '^0.2.0', '@imperium/plugin-cli': '^0.1.0', typescript: '^5.6.0' },
+      devDependencies: { '@imperiumpanel/sdk': '^0.4.0', '@imperiumpanel/plugin-cli': '^0.1.0', typescript: '^5.6.0' },
     }),
     'tsconfig.json': json({
       compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, lib: ['ES2023', 'DOM', 'DOM.Iterable'], types: [], skipLibCheck: true, noEmit: true },
@@ -37,8 +37,8 @@ export function plugin({ id, name, slug, author }) {
     }),
     '.gitignore': 'node_modules\ndist\n*.imp\n*.imp.sig\n*.pem\n',
     'icon.svg': icon('#2563ff'),
-    'src/client.ts': `import { imperium } from '@imperium/sdk'
-import { h } from '@imperium/sdk/ui'
+    'src/client.ts': `import { imperium } from '@imperiumpanel/sdk'
+import { h } from '@imperiumpanel/sdk/ui'
 
 type Visit = { at: string; by: string }
 
@@ -82,7 +82,7 @@ imperium.pages.add({
   },
 })
 `,
-    'src/server.ts': `import { definePlugin } from '@imperium/sdk/server'
+    'src/server.ts': `import { definePlugin } from '@imperiumpanel/sdk/server'
 
 type Visit = { at: string; by: string }
 
@@ -145,7 +145,7 @@ export function theme({ id, name, slug, author }) {
       private: true,
       type: 'module',
       scripts: { validate: 'imperium-plugin validate .', pack: 'imperium-plugin pack .' },
-      devDependencies: { '@imperium/plugin-cli': '^0.1.0' },
+      devDependencies: { '@imperiumpanel/plugin-cli': '^0.1.0' },
     }),
     '.gitignore': 'node_modules\n*.imp\n*.imp.sig\n*.pem\n',
     'logo.svg': icon('#0f9d76'),

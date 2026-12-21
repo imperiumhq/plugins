@@ -8,7 +8,7 @@ Imperium lets you add to the panel without forking it or pasting code into its f
 Both ship as a single `.imp` file that an admin installs from Admin, Plugins or Admin, Themes.
 
 ```ts
-import { imperium } from '@imperium/sdk'
+import { imperium } from '@imperiumpanel/sdk'
 
 imperium.sidebar.add({ id: 'notes', label: 'Notes', icon: 'note', area: 'server', after: 'Players', page: 'notes' })
 ```
@@ -18,7 +18,7 @@ imperium.sidebar.add({ id: 'notes', label: 'Notes', icon: 'note', area: 'server'
 | Page | What it covers |
 |---|---|
 | [client.md](client.md) | The `imperium` API in the browser: sidebar, pages, widgets, actions, palette, settings, server, console, players, storage, fetch and more |
-| [ui.md](ui.md) | `@imperium/sdk/ui`, the small kit that makes sandboxed pages look like the panel |
+| [ui.md](ui.md) | `@imperiumpanel/sdk/ui`, the small kit that makes sandboxed pages look like the panel |
 | [themes.md](themes.md) | Every theme field, with the Midnight example |
 | [examples.md](examples.md) | A walk through the Player notes example |
 | [server.md](server.md) | The backend: routes, database, jobs, events |

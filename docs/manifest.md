@@ -248,7 +248,7 @@ The panel only proxies `https` addresses on these hosts, follows at most 3 redir
 | `portVar` | Optional, 1 to 8 startup variable names. Without one, or when none has a value, the server's main port is used |
 | `games` | Optional, the games this profile is for. The first profile whose `games` fits the server wins, then the first without `games` |
 
-Up to 16 profiles. The port must be one of the server's own allocations. `@imperium/gamekit` lists these names for each game in `game(id).rcon`.
+Up to 16 profiles. The port must be one of the server's own allocations. `@imperiumpanel/gamekit` lists these names for each game in `game(id).rcon`.
 
 ## First-party ids
 
