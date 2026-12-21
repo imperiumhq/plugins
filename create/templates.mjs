@@ -29,7 +29,7 @@ export function plugin({ id, name, slug, author }) {
         validate: 'imperium-plugin validate .',
         pack: 'bun run build && imperium-plugin pack .',
       },
-      devDependencies: { '@imperium/sdk': '^0.1.0', '@imperium/plugin-cli': '^0.1.0', typescript: '^5.6.0' },
+      devDependencies: { '@imperium/sdk': '^0.2.0', '@imperium/plugin-cli': '^0.1.0', typescript: '^5.6.0' },
     }),
     'tsconfig.json': json({
       compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, lib: ['ES2023', 'DOM', 'DOM.Iterable'], types: [], skipLibCheck: true, noEmit: true },
