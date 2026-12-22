@@ -10,7 +10,7 @@ Every package has an `imperium.json` at its root. The panel checks it strictly o
   "name": "Player notes",
   "version": "1.2.0",
   "kind": "plugin",
-  "engine": ">=1.0.0",
+  "engine": ">=0.5.0-beta.2",
   "author": { "name": "Acme", "url": "https://example.net", "email": "dev@example.net" },
   "description": "Staff notes on players.",
   "homepage": "https://example.net/notes",
@@ -66,7 +66,7 @@ Themes never run code. They may not have `permissions`, `network`, `client`, `se
   "kind": "theme",
   "name": "Midnight",
   "version": "1.0.0",
-  "engine": ">=1.0.0",
+  "engine": ">=0.5.0-beta.2",
   "tweaks": { "sidebar": "floating", "radius": "round", "icons": "phosphor", "timeline": "line" },
   "tokens": {
     "light": { "accent": "#2563ff", "bg": "#fbfbfa", "surface": "#ffffff", "ink": "#111110" },

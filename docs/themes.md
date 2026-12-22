@@ -29,7 +29,7 @@ Then install the `.imp` in **Admin, Themes**.
   "name": "Midnight",
   "version": "1.0.0",
   "kind": "theme",
-  "engine": ">=1.0.0",
+  "engine": ">=0.5.0-beta.2",
   "author": { "name": "Acme", "url": "https://example.net" },
   "description": "Ink blue at night, crisp paper by day.",
   "icon": "logo.svg",
