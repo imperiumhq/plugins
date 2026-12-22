@@ -489,6 +489,13 @@ export function readLink(raw: unknown): URL | null {
 
 const promptText = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
+export function steadyPattern(pattern: string): boolean {
+  if (/\\[1-9k]|\(\?<?[=!]/.test(pattern)) return false
+  const bare = pattern.replace(/\\(?:[pPu]\{[^}]*\}|.)/g, 'x').replace(/\[[^\]]*\]/g, 'x')
+  if (/\)(?:[*+]|\{)/.test(bare)) return false
+  return (bare.match(/[*+]|\{\d*,\d*\}/g) ?? []).length <= 2
+}
+
 export function readPrompt(raw: unknown): PromptInput | string {
   if (!obj(raw)) return 'The prompt needs a title.'
   const d = raw
@@ -509,6 +516,7 @@ export function readPrompt(raw: unknown): PromptInput | string {
     } catch {
       return 'pattern is not a valid regular expression.'
     }
+    if (!steadyPattern(d.pattern)) return 'pattern can not repeat a group, look around, refer back or have more than two open-ended repeats. Check the answer in your own code instead.'
     pattern = d.pattern
   }
   return {

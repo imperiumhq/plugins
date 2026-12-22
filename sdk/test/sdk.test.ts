@@ -62,6 +62,8 @@ describe('prompt checks', () => {
     expect(readPrompt({})).toBe('title must be text up to 80 characters.')
     expect(readPrompt(null)).toBe('The prompt needs a title.')
     expect(readPrompt({ title: 'A', pattern: '(' })).toBe('pattern is not a valid regular expression.')
+    for (const pattern of ['(a+)+', '(a|a)*b', '((a)){2,}', 'a*a*a*b', '(?=a)a', '(a)\\1', '(?:a|b){3}']) expect(readPrompt({ title: 'A', pattern }), pattern).toContain('open-ended repeats')
+    for (const pattern of ['[a-z0-9_-]{3,16}', '\\d+\\.\\d+', '(?:yes|no)', '[(a+)+]+', '\\(\\d+\\)', '\\p{L}+']) expect(readPrompt({ title: 'A', pattern }), pattern).toMatchObject({ pattern })
     expect(readPrompt({ title: 'A', pattern: 'a'.repeat(limits.pattern + 1) })).toContain('pattern must be text')
     expect(readPrompt({ title: 'A', maxLength: limits.prompt + 1 })).toContain('maxLength')
     expect(readPrompt({ title: 'A', maxLength: 5, minLength: 6 })).toContain('minLength')
