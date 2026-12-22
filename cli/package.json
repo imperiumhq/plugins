@@ -4,13 +4,38 @@
   "type": "module",
   "license": "MIT",
   "description": "Validate, pack, sign and verify Imperium plugin and theme packages.",
-  "bin": { "imperium-plugin": "./dist/imperium-plugin.js" },
-  "exports": { ".": "./dist/imperium-plugin.js" },
-  "files": ["dist"],
-  "engines": { "bun": ">=1.1.0" },
+  "bin": {
+    "imperium-plugin": "./dist/imperium-plugin.js"
+  },
+  "exports": {
+    ".": "./dist/imperium-plugin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "bun": ">=1.1.0"
+  },
   "scripts": {
     "build": "bun build ./imperium-plugin.ts --target bun --outdir dist --entry-naming imperium-plugin.js",
     "prepack": "bun run build",
     "test": "bun test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imperiumhq/plugins.git",
+    "directory": "cli"
+  },
+  "homepage": "https://imperiumpanel.com",
+  "bugs": "https://github.com/imperiumhq/plugins/issues",
+  "keywords": [
+    "imperium",
+    "game-server",
+    "panel",
+    "plugin",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

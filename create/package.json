@@ -4,7 +4,31 @@
   "type": "module",
   "license": "MIT",
   "description": "Start a new Imperium plugin or theme in one command.",
-  "bin": { "create-imperium-plugin": "./index.mjs" },
-  "files": ["index.mjs", "templates.mjs"],
-  "engines": { "node": ">=18" }
+  "bin": {
+    "create-imperium-plugin": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "templates.mjs"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imperiumhq/plugins.git",
+    "directory": "create"
+  },
+  "homepage": "https://imperiumpanel.com",
+  "bugs": "https://github.com/imperiumhq/plugins/issues",
+  "keywords": [
+    "imperium",
+    "game-server",
+    "panel",
+    "plugin",
+    "create"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

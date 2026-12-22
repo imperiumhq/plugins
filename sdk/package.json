@@ -12,5 +12,28 @@
     "./manifest": "./manifest.ts",
     "./signature": "./signature.ts"
   },
-  "files": ["client", "ui", "server", "manifest.ts", "signature.ts"]
+  "files": [
+    "client",
+    "ui",
+    "server",
+    "manifest.ts",
+    "signature.ts"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imperiumhq/plugins.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://imperiumpanel.com",
+  "bugs": "https://github.com/imperiumhq/plugins/issues",
+  "keywords": [
+    "imperium",
+    "game-server",
+    "panel",
+    "plugin",
+    "sdk"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
