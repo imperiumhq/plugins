@@ -12,7 +12,13 @@ Every plugin starts **sandboxed**. An admin can mark one plugin **trusted** afte
 | Server code | Own process in an OS sandbox. No network except `ctx.fetch` to the domains in `network`. | Own process in the same sandbox, but with the host's network, so it can make direct connections. `ctx.fetch` still needs the `network` permission and still refuses private addresses, but is not limited to the domains in `network`. |
 | Permissions | Enforced on every call | Enforced on every call |
 
-Trust is about how the code runs, not what it may do. A trusted plugin still only gets the permissions the admin approved, and still acts as the signed-in user.
+Trust is about how the code runs, not what it may do. A trusted plugin still only gets the permissions the admin approved, and still acts as the signed-in user. It cannot embed other sites either, because the rule for frames counts for the whole panel page.
+
+### What the frame cannot promise
+
+The panel's page only lets its frames show the panel itself and Cloudflare's captcha, so a sandboxed plugin cannot open another site in its frame. A frame that leaves its page loses its connection to the panel. Requests, forms, workers and frames inside the frame are blocked too.
+
+That is a strong fence, not a perfect one. Browsers may look up host names that a page mentions, and not every browser lets a page turn off WebRTC. Code that sets out to do so can get small amounts of data out that way, without the `network` permission. Only give a plugin access to things you would trust its author with, and prefer verified plugins.
 
 ## What the server process can and cannot do
 
@@ -107,7 +113,7 @@ Secret settings are sealed with the panel's key, like the panel's own secrets. O
 
 The plugin stays off until an admin turns it on, which grants exactly the permissions shown.
 
-**On update**: if the new version asks for permissions the old one did not have, the plugin is turned off and the admin sees the new permissions before turning it back on. Updates that add nothing keep running.
+**On update**: if the new version asks for permissions, network hosts or picture hosts the old one did not have, the plugin is turned off and the admin sees them before turning it back on. The same happens when a signed plugin gets an update without a signature or with another signer, and it is then no longer trusted. Updates that add nothing keep running.
 
 **While it runs**: whether it is sandboxed or a plain process, its state, and its latest log lines.
 
