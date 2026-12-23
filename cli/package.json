@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "Validate, pack, sign and verify Imperium plugin and theme packages.",
   "bin": {
-    "imperium-plugin": "./dist/imperium-plugin.js"
+    "imperium-plugin": "dist/imperium-plugin.js"
   },
   "exports": {
     ".": "./dist/imperium-plugin.js"
